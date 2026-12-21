@@ -26,7 +26,7 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
-import androidx.savedstate.ViewTreeSavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 
 /**
  * Window mengambang untuk System Monitor.
@@ -53,7 +53,7 @@ class SystemMonitorOverlay(
 
     private val view = ComposeView(context).apply {
         setViewTreeLifecycleOwner(owner)
-        ViewTreeSavedStateRegistryOwner.set(this, owner)
+        setViewTreeSavedStateRegistryOwner(owner)
         setContent {
             SystemMonitorCard(
                 stats = stats,
