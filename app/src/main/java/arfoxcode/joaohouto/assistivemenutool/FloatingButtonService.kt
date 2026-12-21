@@ -57,6 +57,7 @@ class FloatingButtonService : Service() {
     private var menuOverlayView: View? = null
     private var favoritesOverlayView: View? = null
     private var systemPanelView: View? = null
+    private var systemMonitorOverlay: SystemMonitorOverlay? = null
     private var volumePanelView: View? = null
     private var isFlashlightOn = false
     private var isButtonHidden = false
@@ -129,6 +130,8 @@ class FloatingButtonService : Service() {
         stopIdleAnimation()
         if (isFlashlightOn) try { toggleFlashlight() } catch (_: Exception) {}
         settings.prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
+        systemMonitorOverlay?.dismiss()
+        systemMonitorOverlay = null
         listOf(systemPanelView, volumePanelView, favoritesOverlayView, menuOverlayView).forEach {
             it?.let { v -> try { windowManager.removeView(v) } catch (_: Exception) {} }
         }
@@ -811,6 +814,7 @@ class FloatingButtonService : Service() {
         when (action) {
             MenuAction.FAVORITES     -> showFavorites()
             MenuAction.SYSTEM_PANEL  -> { hideMenu(); showSystemPanel() }
+            MenuAction.SYSTEM_MONITOR -> { hideMenu(); toggleSystemMonitor() }
             MenuAction.VOLUME_PANEL  -> { hideMenu(); showVolumePanel() }
             MenuAction.VOLUME_UP     -> { hideMenu(); adjustVolume(AudioManager.ADJUST_RAISE) }
             MenuAction.VOLUME_DOWN   -> { hideMenu(); adjustVolume(AudioManager.ADJUST_LOWER) }
@@ -1033,6 +1037,26 @@ class FloatingButtonService : Service() {
         }
         overlay.addView(dim); overlay.addView(panel)
         return overlay
+    }
+
+    // ── System Monitor ────────────────────────────────────────────────────────
+
+    private fun toggleSystemMonitor() {
+        val current = systemMonitorOverlay
+        if (current?.isShowing() == true) {
+            current.dismiss()
+            systemMonitorOverlay = null
+            return
+        }
+
+        try {
+            val overlay = SystemMonitorOverlay(this, windowManager, settings)
+            overlay.show()
+            systemMonitorOverlay = overlay
+        } catch (error: Exception) {
+            systemMonitorOverlay = null
+            android.util.Log.e("FloatingButtonService", "Unable to show system monitor", error)
+        }
     }
 
     // ── System Panel ──────────────────────────────────────────────────────────
