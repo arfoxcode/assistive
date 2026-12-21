@@ -24,7 +24,15 @@ jobs:
       - name: Run unit tests
         run: |
           chmod +x gradlew
-          ./gradlew testDebugUnitTest --no-daemon --stacktrace
+          set -o pipefail
+          ./gradlew testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee gradle.log
+
+      - name: Show error summary
+        if: failure()
+        run: |
+          MSG=$( { grep -E '^e: |FAILED$' gradle.log; grep -A15 'What went wrong' gradle.log; } | head -40 )
+          MSG="${MSG//'%'/'%25'}"
+          echo "::error title=Gradle::${MSG//$'\n'/'%0A'}"
 
       - name: Upload test report
         if: failure()
