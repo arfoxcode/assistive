@@ -922,7 +922,7 @@ private fun ActionPickerDialog(onDismiss: () -> Unit, onPick: (MenuAction) -> Un
         "Volume"     to listOf(MenuAction.VOLUME_UP, MenuAction.VOLUME_DOWN, MenuAction.VOLUME_PANEL),
         "Sound & Mode" to listOf(MenuAction.SILENT_MODE, MenuAction.VIBRATE_MODE),
         "Connectivity" to listOf(MenuAction.WIFI, MenuAction.CELLULAR, MenuAction.BLUETOOTH, MenuAction.AIRPLANE_MODE),
-        "Tools"      to listOf(MenuAction.FLASHLIGHT, MenuAction.NOTIFICATIONS, MenuAction.QUICK_SETTINGS, MenuAction.SYSTEM_PANEL),
+        "Tools"      to listOf(MenuAction.FLASHLIGHT, MenuAction.NOTIFICATIONS, MenuAction.QUICK_SETTINGS, MenuAction.SYSTEM_PANEL, MenuAction.SYSTEM_MONITOR),
         "App"        to listOf(MenuAction.FAVORITES, MenuAction.OPEN_APP, MenuAction.HIDE_BUTTON)
     )
     Dialog(onDismissRequest = onDismiss) {
