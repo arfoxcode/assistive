@@ -36,8 +36,8 @@ class SystemStatsReader(context: Context) {
 
     private val appContext = context.applicationContext
 
-    private var previousRxBytes = TrafficStats.UNSUPPORTED
-    private var previousTxBytes = TrafficStats.UNSUPPORTED
+    private var previousRxBytes: Long = TrafficStats.UNSUPPORTED.toLong()
+    private var previousTxBytes: Long = TrafficStats.UNSUPPORTED.toLong()
     private var previousReadTimeMs = 0L
 
     @Synchronized
