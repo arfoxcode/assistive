@@ -13,22 +13,28 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Model
+// ─────────────────────────────────────────────────────────────────────────────
 
 enum class MonitorTheme(val id: String) {
     CLASSIC("classic"),
@@ -41,9 +47,44 @@ enum class MonitorTheme(val id: String) {
     }
 }
 
+/** Set ikon dipilih terpisah dari tema. Bawaan: CLASSIC. */
+enum class MonitorIconSet(val id: String) {
+    CLASSIC("classic"),
+    CYBER("cyber"),
+    MODERN("modern");
+
+    companion object {
+        fun fromId(id: String?): MonitorIconSet =
+            entries.firstOrNull { it.id == id } ?: CLASSIC
+    }
+}
+
+private enum class MonitorIconKind { STORAGE, RAM, NETWORK }
+
+/** Gaya hasil gabungan tema + set ikon + override warna pengguna (null = bawaan tema). */
+data class MonitorStyle(
+    val theme: MonitorTheme = MonitorTheme.CLASSIC,
+    val iconSet: MonitorIconSet = MonitorIconSet.CLASSIC,
+    val background: Int? = null,
+    val accent: Int? = null
+)
+
+fun resolveMonitorStyle(settings: SettingsRepository) = MonitorStyle(
+    theme = MonitorTheme.fromId(settings.systemMonitorTheme),
+    iconSet = MonitorIconSet.fromId(settings.systemMonitorIconSet),
+    background = settings.systemMonitorBgColor,
+    accent = settings.systemMonitorAccentColor
+)
+
+fun monitorDefaultBackground(theme: MonitorTheme): Color = basePalette(theme).background
+fun monitorDefaultAccent(theme: MonitorTheme): Color = basePalette(theme).accent
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Palet
+// ─────────────────────────────────────────────────────────────────────────────
+
 private data class MonitorPalette(
     val background: Color,
-    val surface: Color,
     val foreground: Color,
     val muted: Color,
     val accent: Color,
@@ -51,10 +92,9 @@ private data class MonitorPalette(
     val track: Color
 )
 
-private fun palette(theme: MonitorTheme) = when (theme) {
+private fun basePalette(theme: MonitorTheme) = when (theme) {
     MonitorTheme.CLASSIC -> MonitorPalette(
         background = Color(0xFF242629),
-        surface = Color(0xFF303338),
         foreground = Color(0xFFF1F2F3),
         muted = Color(0xFF9DA3AA),
         accent = Color(0xFFB7C0C9),
@@ -63,7 +103,6 @@ private fun palette(theme: MonitorTheme) = when (theme) {
     )
     MonitorTheme.CYBER -> MonitorPalette(
         background = Color(0xFF080D12),
-        surface = Color(0xFF0D151D),
         foreground = Color(0xFFE5FFF9),
         muted = Color(0xFF6D8992),
         accent = Color(0xFF00F5C8),
@@ -72,7 +111,6 @@ private fun palette(theme: MonitorTheme) = when (theme) {
     )
     MonitorTheme.MODERN -> MonitorPalette(
         background = Color(0xFF20242B),
-        surface = Color(0xFF303640),
         foreground = Color(0xFFF5F7FA),
         muted = Color(0xFFAAB3BF),
         accent = Color(0xFF8CC8FF),
@@ -81,21 +119,60 @@ private fun palette(theme: MonitorTheme) = when (theme) {
     )
 }
 
+private fun palette(style: MonitorStyle): MonitorPalette {
+    var p = basePalette(style.theme)
+    style.background?.let { argb ->
+        val fg = if (isLightColor(argb)) Color(0xFF16181C) else Color(0xFFF5F7FA)
+        p = p.copy(
+            background = Color(argb),
+            foreground = fg,
+            muted = fg.copy(alpha = 0.65f),
+            track = fg.copy(alpha = 0.18f)
+        )
+    }
+    style.accent?.let { argb ->
+        p = p.copy(accent = Color(argb), secondary = Color(argb).copy(alpha = 0.7f))
+    }
+    return p
+}
+
+private fun iconRes(set: MonitorIconSet, kind: MonitorIconKind): Int = when (set) {
+    MonitorIconSet.CLASSIC -> when (kind) {
+        MonitorIconKind.STORAGE -> R.drawable.ic_mon_storage_classic
+        MonitorIconKind.RAM -> R.drawable.ic_mon_ram_classic
+        MonitorIconKind.NETWORK -> R.drawable.ic_mon_network_classic
+    }
+    MonitorIconSet.CYBER -> when (kind) {
+        MonitorIconKind.STORAGE -> R.drawable.ic_mon_storage_cyber
+        MonitorIconKind.RAM -> R.drawable.ic_mon_ram_cyber
+        MonitorIconKind.NETWORK -> R.drawable.ic_mon_network_cyber
+    }
+    MonitorIconSet.MODERN -> when (kind) {
+        MonitorIconKind.STORAGE -> R.drawable.ic_mon_storage_modern
+        MonitorIconKind.RAM -> R.drawable.ic_mon_ram_modern
+        MonitorIconKind.NETWORK -> R.drawable.ic_mon_network_modern
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Kartu utama
+// ─────────────────────────────────────────────────────────────────────────────
+
 /**
- * Theme-aware system monitor content. The parent overlay owns window placement,
- * drag gestures and sampling; this composable only renders the supplied snapshot.
+ * Isi widget. Overlay yang mengurus posisi, geser, dan sampling; composable ini
+ * hanya menggambar [stats]. [expanded] = tampilan detail, false = ringkas.
  */
 @Composable
 fun SystemMonitorCard(
     stats: SystemStats,
-    theme: MonitorTheme = MonitorTheme.CLASSIC,
+    style: MonitorStyle,
+    expanded: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val colors = palette(theme)
-    val storagePercent = percent(stats.storageUsed, stats.storageTotal)
-    val ramPercent = percent(stats.ramUsed, stats.ramTotal)
-    val cyber = theme == MonitorTheme.CYBER
-    val shape = when (theme) {
+    val colors = palette(style)
+    val storage = percentOrNull(stats.storageUsed, stats.storageTotal)
+    val ram = percentOrNull(stats.ramUsed, stats.ramTotal)
+    val shape = when (style.theme) {
         MonitorTheme.CYBER -> RoundedCornerShape(5.dp)
         MonitorTheme.CLASSIC -> RoundedCornerShape(12.dp)
         MonitorTheme.MODERN -> RoundedCornerShape(24.dp)
@@ -105,75 +182,132 @@ fun SystemMonitorCard(
         modifier = modifier
             .clip(shape)
             .then(
-                if (cyber) Modifier.border(1.dp, colors.accent.copy(alpha = 0.7f), shape)
+                if (style.theme == MonitorTheme.CYBER)
+                    Modifier.border(1.dp, colors.accent.copy(alpha = 0.7f), shape)
                 else Modifier
             ),
         color = colors.background,
         shape = shape,
-        shadowElevation = if (theme == MonitorTheme.MODERN) 8.dp else 3.dp
+        shadowElevation = if (style.theme == MonitorTheme.MODERN) 8.dp else 3.dp
     ) {
-        when (theme) {
-            MonitorTheme.CLASSIC -> ClassicMonitor(stats, storagePercent, ramPercent, colors)
-            MonitorTheme.CYBER -> CyberMonitor(stats, storagePercent, ramPercent, colors)
-            MonitorTheme.MODERN -> ModernMonitor(stats, storagePercent, ramPercent, colors)
+        if (!expanded) {
+            CompactMonitor(stats, storage, ram, style, colors)
+        } else when (style.theme) {
+            MonitorTheme.CLASSIC -> ClassicMonitor(stats, storage, ram, style, colors)
+            MonitorTheme.CYBER -> CyberMonitor(stats, storage, ram, style, colors)
+            MonitorTheme.MODERN -> ModernMonitor(stats, storage, ram, style, colors)
         }
     }
 }
 
 @Composable
+private fun MonitorIcon(style: MonitorStyle, kind: MonitorIconKind, tint: Color, size: Dp = 16.dp) {
+    Icon(
+        painter = painterResource(iconRes(style.iconSet, kind)),
+        contentDescription = null,
+        tint = tint,
+        modifier = Modifier.size(size)
+    )
+}
+
+private fun pct(value: Int?) = if (value == null) "--%" else "$value%"
+
+// ── Ringkas: satu baris untuk semua tema ────────────────────────────────────
+
+@Composable
+private fun CompactMonitor(
+    stats: SystemStats, storage: Int?, ram: Int?, style: MonitorStyle, colors: MonitorPalette
+) {
+    val font = if (style.theme == MonitorTheme.CYBER) FontFamily.Monospace else FontFamily.Default
+    Row(
+        modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        CompactItem(style, MonitorIconKind.STORAGE, pct(storage), colors, font)
+        CompactItem(style, MonitorIconKind.RAM, pct(ram), colors, font)
+        CompactItem(style, MonitorIconKind.NETWORK, formatRate(stats.rxPerSec), colors, font)
+    }
+}
+
+@Composable
+private fun CompactItem(
+    style: MonitorStyle, kind: MonitorIconKind, text: String, colors: MonitorPalette, font: FontFamily
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        MonitorIcon(style, kind, colors.accent, 14.dp)
+        Text(text, color = colors.foreground, fontFamily = font, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+// ── Classic ─────────────────────────────────────────────────────────────────
+
+@Composable
 private fun ClassicMonitor(
-    stats: SystemStats,
-    storage: Int,
-    ram: Int,
-    colors: MonitorPalette
+    stats: SystemStats, storage: Int?, ram: Int?, style: MonitorStyle, colors: MonitorPalette
 ) {
     Column(
         modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        ClassicRow("▣", "Memori", storage, colors)
-        ClassicRow("▤", "RAM", ram, colors)
+        ClassicRow(style, MonitorIconKind.STORAGE, stringResource(R.string.monitor_storage), pct(storage), colors)
+        ClassicRow(style, MonitorIconKind.RAM, stringResource(R.string.monitor_ram), pct(ram), colors)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("⇅", color = colors.accent, fontSize = 16.sp, modifier = Modifier.size(width = 25.dp, height = 20.dp))
+            MonitorIcon(style, MonitorIconKind.NETWORK, colors.accent)
+            Spacer(Modifier.size(9.dp))
             Text(networkLabel(stats.network), color = colors.muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-            Text("↓ ${formatRate(stats.rxPerSec)}  ↑ ${formatRate(stats.txPerSec)}", color = colors.foreground, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+            Text(
+                "↓ ${formatRate(stats.rxPerSec)}  ↑ ${formatRate(stats.txPerSec)}",
+                color = colors.foreground, fontSize = 11.sp, fontWeight = FontWeight.Medium
+            )
         }
     }
 }
 
 @Composable
-private fun ClassicRow(icon: String, label: String, value: Int, colors: MonitorPalette) {
+private fun ClassicRow(style: MonitorStyle, kind: MonitorIconKind, label: String, value: String, colors: MonitorPalette) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(icon, color = colors.accent, fontSize = 16.sp, modifier = Modifier.size(width = 25.dp, height = 20.dp))
+        MonitorIcon(style, kind, colors.accent)
+        Spacer(Modifier.size(9.dp))
         Text(label, color = colors.muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-        Text("$value%", color = colors.foreground, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(value, color = colors.foreground, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }
+
+// ── Cyber ───────────────────────────────────────────────────────────────────
 
 @Composable
 private fun CyberMonitor(
-    stats: SystemStats,
-    storage: Int,
-    ram: Int,
-    colors: MonitorPalette
+    stats: SystemStats, storage: Int?, ram: Int?, style: MonitorStyle, colors: MonitorPalette
 ) {
-    Column(
-        modifier = Modifier.padding(13.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
-    ) {
+    Column(modifier = Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Text("[ SYS / MONITOR ]", color = colors.accent, fontFamily = FontFamily.Monospace, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        CyberBar("STO", storage, colors.accent, colors)
-        CyberBar("RAM", ram, colors.secondary, colors)
-        Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-            Text("NET ${networkCode(stats.network)}", color = colors.accent, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
-            Text("▲ ${formatRate(stats.txPerSec)}  ▼ ${formatRate(stats.rxPerSec)}", color = colors.foreground, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+        CyberBar(style, MonitorIconKind.STORAGE, "STO", storage, colors.accent, colors)
+        CyberBar(style, MonitorIconKind.RAM, "RAM", ram, colors.secondary, colors)
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                MonitorIcon(style, MonitorIconKind.NETWORK, colors.accent, 13.dp)
+                Text("NET ${networkCode(stats.network)}", color = colors.accent, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+            }
+            Text(
+                "▲ ${formatRate(stats.txPerSec)}  ▼ ${formatRate(stats.rxPerSec)}",
+                color = colors.foreground, fontFamily = FontFamily.Monospace, fontSize = 10.sp
+            )
         }
     }
 }
 
 @Composable
-private fun CyberBar(label: String, value: Int, accent: Color, colors: MonitorPalette) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun CyberBar(
+    style: MonitorStyle, kind: MonitorIconKind, label: String, value: Int?, accent: Color, colors: MonitorPalette
+) {
+    val filled = ((value ?: 0) / 10f).roundToInt()
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        MonitorIcon(style, kind, accent, 13.dp)
         Text(label, color = colors.muted, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
         Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             repeat(10) { index ->
@@ -182,20 +316,19 @@ private fun CyberBar(label: String, value: Int, accent: Color, colors: MonitorPa
                         .weight(1f)
                         .height(9.dp)
                         .clip(RoundedCornerShape(1.dp))
-                        .background(if (index < (value / 10f).roundToInt()) accent else colors.track)
+                        .background(if (index < filled) accent else colors.track)
                 )
             }
         }
-        Text("$value%", color = colors.foreground, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+        Text(pct(value), color = colors.foreground, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
     }
 }
 
+// ── Modern ──────────────────────────────────────────────────────────────────
+
 @Composable
 private fun ModernMonitor(
-    stats: SystemStats,
-    storage: Int,
-    ram: Int,
-    colors: MonitorPalette
+    stats: SystemStats, storage: Int?, ram: Int?, style: MonitorStyle, colors: MonitorPalette
 ) {
     Column(
         modifier = Modifier.padding(horizontal = 13.dp, vertical = 12.dp),
@@ -206,10 +339,10 @@ private fun ModernMonitor(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ModernRing("STO", storage, colors.accent, colors)
-            ModernRing("RAM", ram, colors.secondary, colors)
+            ModernRing(style, MonitorIconKind.STORAGE, "STO", storage, colors.accent, colors)
+            ModernRing(style, MonitorIconKind.RAM, "RAM", ram, colors.secondary, colors)
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("⇅", color = colors.accent, fontSize = 21.sp)
+                MonitorIcon(style, MonitorIconKind.NETWORK, colors.accent, 22.dp)
                 Text(formatRate(stats.rxPerSec), color = colors.foreground, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 Text("NET", color = colors.muted, fontSize = 9.sp)
             }
@@ -224,53 +357,48 @@ private fun ModernMonitor(
 }
 
 @Composable
-private fun ModernRing(label: String, value: Int, accent: Color, colors: MonitorPalette) {
+private fun ModernRing(
+    style: MonitorStyle, kind: MonitorIconKind, label: String, value: Int?, accent: Color, colors: MonitorPalette
+) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.size(48.dp)) {
             Canvas(Modifier.size(43.dp)) {
                 val stroke = 4.dp.toPx()
                 drawArc(
-                    color = colors.track,
-                    startAngle = -90f,
-                    sweepAngle = 360f,
-                    useCenter = false,
+                    color = colors.track, startAngle = -90f, sweepAngle = 360f, useCenter = false,
                     style = Stroke(width = stroke, cap = StrokeCap.Round)
                 )
                 drawArc(
-                    color = accent,
-                    startAngle = -90f,
-                    sweepAngle = value.coerceIn(0, 100) * 3.6f,
-                    useCenter = false,
+                    color = accent, startAngle = -90f,
+                    sweepAngle = (value ?: 0).coerceIn(0, 100) * 3.6f, useCenter = false,
                     style = Stroke(width = stroke, cap = StrokeCap.Round)
                 )
             }
-            Text("$value%", color = colors.foreground, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text(pct(value), color = colors.foreground, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(3.dp))
-        Text(label, color = colors.muted, fontSize = 9.sp, fontWeight = FontWeight.Medium)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            MonitorIcon(style, kind, colors.muted, 10.dp)
+            Text(label, color = colors.muted, fontSize = 9.sp, fontWeight = FontWeight.Medium)
+        }
     }
 }
 
-private fun networkLabel(type: NetworkType): String = when (type) {
-    NetworkType.WIFI -> "WiFi"
-    NetworkType.CELLULAR -> "Seluler"
-    NetworkType.OTHER -> "Jaringan"
-    NetworkType.NONE -> "Offline"
-}
+// ── Teks jaringan ───────────────────────────────────────────────────────────
+
+@Composable
+private fun networkLabel(type: NetworkType): String = stringResource(
+    when (type) {
+        NetworkType.WIFI -> R.string.monitor_net_wifi
+        NetworkType.CELLULAR -> R.string.monitor_net_cellular
+        NetworkType.OTHER -> R.string.monitor_net_other
+        NetworkType.NONE -> R.string.monitor_net_offline
+    }
+)
 
 private fun networkCode(type: NetworkType): String = when (type) {
     NetworkType.WIFI -> "WIFI"
     NetworkType.CELLULAR -> "CELL"
     NetworkType.OTHER -> "OTHER"
     NetworkType.NONE -> "OFFLINE"
-}
-
-private fun formatRate(bytesPerSecond: Long): String {
-    if (bytesPerSecond < 0L) return "0 B/s"
-    val value = bytesPerSecond.toDouble()
-    return when {
-        value >= 1024.0 * 1024.0 -> String.format("%.1f MB/s", value / (1024.0 * 1024.0))
-        value >= 1024.0 -> String.format("%.0f KB/s", value / 1024.0)
-        else -> String.format("%.0f B/s", value)
-    }
 }

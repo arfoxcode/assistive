@@ -221,4 +221,22 @@
     <string name="notification_access_desc">Required to control media playback</string>
     <string name="notification_access_granted">Notification access granted</string>
     <string name="permission_notification_access">Notification access</string>
+
+    <!-- System monitor -->
+    <string name="title_system_monitor">System Monitor</string>
+    <string name="monitor_storage">Storage</string>
+    <string name="monitor_ram">RAM</string>
+    <string name="monitor_net_wifi">Wi-Fi</string>
+    <string name="monitor_net_cellular">Mobile</string>
+    <string name="monitor_net_other">Network</string>
+    <string name="monitor_net_offline">Offline</string>
+    <string name="label_monitor_theme">Theme</string>
+    <string name="label_monitor_icons">Icon set</string>
+    <string name="label_monitor_bg">Background color</string>
+    <string name="label_monitor_accent">Accent color</string>
+    <string name="monitor_style_classic">Classic</string>
+    <string name="monitor_style_cyber">Cyber</string>
+    <string name="monitor_style_modern">Modern</string>
+    <string name="action_reset_colors">Reset colors</string>
+    <string name="hint_monitor_how">Add the System Monitor action to your menu to show this window. Tap the window to switch between compact and detailed.</string>
 </resources>

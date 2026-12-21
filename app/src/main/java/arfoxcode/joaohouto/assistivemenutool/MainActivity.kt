@@ -212,6 +212,10 @@ private fun MainScreen(
             "border"    -> Color(settings.borderColor)
             "gradient2" -> Color(settings.gradientColor2)
             "menuCustom"-> Color(settings.menuCustomColor)
+            "monitorBg"     -> Color(settings.systemMonitorBgColor
+                ?: monitorDefaultBackground(MonitorTheme.fromId(settings.systemMonitorTheme)).toArgb())
+            "monitorAccent" -> Color(settings.systemMonitorAccentColor
+                ?: monitorDefaultAccent(MonitorTheme.fromId(settings.systemMonitorTheme)).toArgb())
             else        -> Color.White
         }
         colorPickerTarget = target
@@ -228,6 +232,8 @@ private fun MainScreen(
                     "border"    -> settings.borderColor      = picked.toArgb()
                     "gradient2" -> settings.gradientColor2   = picked.toArgb()
                     "menuCustom"-> settings.menuCustomColor  = picked.toArgb()
+                    "monitorBg"     -> settings.systemMonitorBgColor     = picked.toArgb()
+                    "monitorAccent" -> settings.systemMonitorAccentColor = picked.toArgb()
                 }
                 colorPickerTarget = null
             }
@@ -362,6 +368,13 @@ private fun MainScreen(
                 Spacer(Modifier.height(24.dp))
             }
 
+            // ── System monitor ─────────────────────────────────────────────
+            item {
+                SectionLabel(stringResource(R.string.title_system_monitor))
+                MonitorSettingsSection(settings = settings, onColorRequest = ::openColorPicker)
+                Spacer(Modifier.height(24.dp))
+            }
+
             // ── Popup slots ────────────────────────────────────────────────
             item {
                 SectionLabel(stringResource(R.string.title_popup_slots))
@@ -447,7 +460,7 @@ private fun HeroHeader(serviceRunning: Boolean, allGranted: Boolean, onToggle: (
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
-private fun SectionLabel(title: String) {
+internal fun SectionLabel(title: String) {
     Text(
         text          = title.uppercase(),
         style         = MaterialTheme.typography.labelSmall,
@@ -1019,24 +1032,24 @@ private fun SliderRow(label: String, value: Float, range: ClosedFloatingPointRan
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
-private fun ModernCard(content: @Composable ColumnScope.() -> Unit) {
+internal fun ModernCard(content: @Composable ColumnScope.() -> Unit) {
     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
         Column(modifier = Modifier.padding(20.dp), content = content)
     }
 }
 
 @Composable
-private fun ModernDivider(modifier: Modifier = Modifier) {
+internal fun ModernDivider(modifier: Modifier = Modifier) {
     HorizontalDivider(modifier = modifier, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 }
 
 @Composable
-private fun SettingRow(label: String, content: @Composable () -> Unit) {
+internal fun SettingRow(label: String, content: @Composable () -> Unit) {
     Column { Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.height(6.dp)); content() }
 }
 
 @Composable
-private fun ColorChip(label: String, color: Color, onClick: () -> Unit) {
+internal fun ColorChip(label: String, color: Color, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.SharedPreferences
 import android.graphics.PixelFormat
 import android.os.Handler
 import android.os.Looper
@@ -11,21 +12,28 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
-import androidx.lifecycle.ViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.ViewTreeSavedStateRegistryOwner
 
 /**
- * Owns the floating system-monitor window. Sampling and window movement stay
- * outside the composable renderer so SystemMonitorCard remains UI-only.
+ * Window mengambang untuk System Monitor.
+ *
+ * Satu instance = satu siklus show() → dismiss(). Setelah dismiss() jangan
+ * dipakai lagi; buat instance baru (owner lifecycle-nya sudah DESTROYED).
+ * Status "terbuka" disimpan oleh pemanggil (FloatingButtonService), bukan di sini.
  */
 class SystemMonitorOverlay(
     context: Context,
@@ -34,22 +42,24 @@ class SystemMonitorOverlay(
 ) {
     private val appContext = context.applicationContext
     private val handler = Handler(Looper.getMainLooper())
-    private val reader = SystemStatsReader(appContext)
-    private val lifecycleOwner = OverlayLifecycleOwner()
     private val prefs = settings.prefs
+    private val owner = OverlayOwner()
 
-    private var stats by mutableStateOf(reader.read())
-    private var selectedTheme by mutableStateOf(
-        MonitorTheme.fromId(settings.systemMonitorTheme)
-    )
+    private var reader = SystemStatsReader(appContext)
 
-    private val view: ComposeView = ComposeView(context).apply {
-        ViewTreeLifecycleOwner.set(this, lifecycleOwner)
+    private var stats by mutableStateOf(EMPTY_STATS)
+    private var style by mutableStateOf(resolveMonitorStyle(settings))
+    private var expanded by mutableStateOf(settings.systemMonitorExpanded)
+
+    private val view = ComposeView(context).apply {
+        setViewTreeLifecycleOwner(owner)
+        ViewTreeSavedStateRegistryOwner.set(this, owner)
         setContent {
             SystemMonitorCard(
                 stats = stats,
-                theme = selectedTheme,
-                modifier = Modifier.widthIn(min = 190.dp, max = 260.dp)
+                style = style,
+                expanded = expanded,
+                modifier = Modifier.widthIn(min = 120.dp, max = 260.dp)
             )
         }
     }
@@ -67,8 +77,8 @@ class SystemMonitorOverlay(
         y = prefs.getInt(KEY_MONITOR_Y, dp(120))
     }
 
-    private var lastRawX = 0f
-    private var lastRawY = 0f
+    private var downRawX = 0f
+    private var downRawY = 0f
     private var startX = 0
     private var startY = 0
     private var isDragging = false
@@ -83,12 +93,22 @@ class SystemMonitorOverlay(
         }
     }
 
-    private val preferenceListener =
-        android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == SettingsRepository.KEY_SYSTEM_MONITOR_THEME) {
-                selectedTheme = MonitorTheme.fromId(settings.systemMonitorTheme)
-            }
+    private val styleKeys = setOf(
+        SettingsRepository.KEY_SYSTEM_MONITOR_THEME,
+        SettingsRepository.KEY_SYSTEM_MONITOR_ICON_SET,
+        SettingsRepository.KEY_SYSTEM_MONITOR_BG,
+        SettingsRepository.KEY_SYSTEM_MONITOR_ACCENT,
+        SettingsRepository.KEY_SYSTEM_MONITOR_EXPANDED
+    )
+
+    // Harus disimpan di properti: SharedPreferences hanya memegang referensi lemah.
+    private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key in styleKeys) {
+            style = resolveMonitorStyle(settings)
+            expanded = settings.systemMonitorExpanded
+            view.post { clampToScreen() }
         }
+    }
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -100,6 +120,8 @@ class SystemMonitorOverlay(
                 Intent.ACTION_SCREEN_ON -> {
                     isScreenOn = true
                     if (isAttached) {
+                        // Reader baru: counter lama sudah basi, kecepatan pertama = 0.
+                        reader = SystemStatsReader(appContext)
                         stats = reader.read()
                         handler.removeCallbacks(updateRunnable)
                         handler.postDelayed(updateRunnable, UPDATE_INTERVAL_MS)
@@ -115,27 +137,30 @@ class SystemMonitorOverlay(
 
     fun show() {
         if (isAttached) return
-        lifecycleOwner.start()
+        owner.start()
         try {
             windowManager.addView(view, layoutParams)
-            isAttached = true
-            prefs.registerOnSharedPreferenceChangeListener(preferenceListener)
-            val filter = IntentFilter().apply {
-                addAction(Intent.ACTION_SCREEN_OFF)
-                addAction(Intent.ACTION_SCREEN_ON)
-            }
-            appContext.registerReceiver(screenReceiver, filter)
-            stats = reader.read()
-            handler.postDelayed(updateRunnable, UPDATE_INTERVAL_MS)
         } catch (error: Exception) {
-            isAttached = false
-            lifecycleOwner.stop()
+            owner.stop()
             throw error
         }
+        isAttached = true
+        prefs.registerOnSharedPreferenceChangeListener(preferenceListener)
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+        }
+        ContextCompat.registerReceiver(
+            appContext, screenReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        stats = reader.read()   // satu-satunya pembacaan awal (baseline kecepatan)
+        handler.postDelayed(updateRunnable, UPDATE_INTERVAL_MS)
+        view.post { clampToScreen() }
     }
 
     fun dismiss() {
         if (!isAttached) return
+        isAttached = false
         handler.removeCallbacks(updateRunnable)
         prefs.unregisterOnSharedPreferenceChangeListener(preferenceListener)
         try {
@@ -147,45 +172,64 @@ class SystemMonitorOverlay(
             windowManager.removeView(view)
         } catch (_: Exception) {
         }
-        isAttached = false
         view.disposeComposition()
-        lifecycleOwner.stop()
+        owner.stop()
     }
 
     fun isShowing(): Boolean = isAttached
 
-    private fun handleTouch(view: View, event: MotionEvent): Boolean {
+    /** Dipanggil saat layar diputar atau ukuran konten berubah. */
+    fun clampToScreen() {
+        if (!isAttached || view.width == 0 || view.height == 0) return
+        val dm = appContext.resources.displayMetrics
+        val (x, y) = clampPosition(
+            layoutParams.x, layoutParams.y,
+            view.width, view.height, dm.widthPixels, dm.heightPixels
+        )
+        if (x != layoutParams.x || y != layoutParams.y) {
+            layoutParams.x = x
+            layoutParams.y = y
+            try {
+                windowManager.updateViewLayout(view, layoutParams)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun handleTouch(@Suppress("UNUSED_PARAMETER") v: View, event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                lastRawX = event.rawX
-                lastRawY = event.rawY
+                downRawX = event.rawX
+                downRawY = event.rawY
                 startX = layoutParams.x
                 startY = layoutParams.y
                 isDragging = false
-                return true
             }
             MotionEvent.ACTION_MOVE -> {
-                val dx = (event.rawX - lastRawX).toInt()
-                val dy = (event.rawY - lastRawY).toInt()
-                if (kotlin.math.abs(dx) > TOUCH_SLOP || kotlin.math.abs(dy) > TOUCH_SLOP) {
+                val dx = (event.rawX - downRawX).toInt()
+                val dy = (event.rawY - downRawY).toInt()
+                if (!isDragging && (kotlin.math.abs(dx) > TOUCH_SLOP || kotlin.math.abs(dy) > TOUCH_SLOP)) {
                     isDragging = true
                 }
-                if (isDragging) {
+                if (isDragging && isAttached) {
                     layoutParams.x = startX + dx
                     layoutParams.y = startY + dy
-                    if (isAttached) {
-                        try {
-                            windowManager.updateViewLayout(this.view, layoutParams)
-                        } catch (_: Exception) {
-                        }
+                    try {
+                        windowManager.updateViewLayout(view, layoutParams)
+                    } catch (_: Exception) {
                     }
                 }
-                return true
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (isDragging) savePosition()
-                return true
+            MotionEvent.ACTION_UP -> {
+                if (isDragging) {
+                    clampToScreen()
+                    savePosition()
+                } else {
+                    // Ketuk: ganti ringkas <-> detail (listener prefs memperbarui state).
+                    settings.systemMonitorExpanded = !expanded
+                }
             }
+            MotionEvent.ACTION_CANCEL -> if (isDragging) savePosition()
         }
         return true
     }
@@ -200,25 +244,30 @@ class SystemMonitorOverlay(
     private fun dp(value: Int): Int =
         (value * appContext.resources.displayMetrics.density).toInt()
 
-    private class OverlayLifecycleOwner : LifecycleOwner {
+    /** Compose di luar Activity butuh LifecycleOwner DAN SavedStateRegistryOwner di view tree. */
+    private class OverlayOwner : SavedStateRegistryOwner {
         private val registry = LifecycleRegistry(this)
+        private val controller = SavedStateRegistryController.create(this)
+
         override val lifecycle: Lifecycle get() = registry
+        override val savedStateRegistry: SavedStateRegistry get() = controller.savedStateRegistry
 
-        fun start() {
-            registry.currentState = Lifecycle.State.CREATED
-            registry.currentState = Lifecycle.State.STARTED
-            registry.currentState = Lifecycle.State.RESUMED
+        init {
+            // Wajib sebelum state naik ke CREATED.
+            controller.performAttach()
+            controller.performRestore(null)
         }
 
-        fun stop() {
-            registry.currentState = Lifecycle.State.DESTROYED
-        }
+        fun start() { registry.currentState = Lifecycle.State.RESUMED }
+        fun stop() { registry.currentState = Lifecycle.State.DESTROYED }
     }
 
     companion object {
         private const val UPDATE_INTERVAL_MS = 2_000L
-        private const val TOUCH_SLOP = 4
+        private const val TOUCH_SLOP = 8
         private const val KEY_MONITOR_X = "system_monitor_x"
         private const val KEY_MONITOR_Y = "system_monitor_y"
+
+        private val EMPTY_STATS = SystemStats(0, 0, 0, 0, NetworkType.NONE, 0, 0)
     }
 }

@@ -17,4 +17,12 @@ class MonitorThemeTest {
         assertEquals(MonitorTheme.CYBER, MonitorTheme.fromId("cyber"))
         assertEquals(MonitorTheme.MODERN, MonitorTheme.fromId("modern"))
     }
+
+    @Test
+    fun iconSetDefaultsToClassic() {
+        assertEquals(MonitorIconSet.CLASSIC, MonitorIconSet.fromId(null))
+        assertEquals(MonitorIconSet.CLASSIC, MonitorIconSet.fromId("tidak-ada"))
+        assertEquals(MonitorIconSet.CYBER, MonitorIconSet.fromId("cyber"))
+        assertEquals(MonitorIconSet.MODERN, MonitorIconSet.fromId("modern"))
+    }
 }

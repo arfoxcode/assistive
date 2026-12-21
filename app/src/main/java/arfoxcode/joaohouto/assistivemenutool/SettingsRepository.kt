@@ -125,6 +125,36 @@ class SettingsRepository(context: Context) {
             .putString(KEY_SYSTEM_MONITOR_THEME, MonitorTheme.fromId(value).id)
             .apply()
 
+    var systemMonitorIconSet: String
+        get() = prefs.getString(KEY_SYSTEM_MONITOR_ICON_SET, MonitorIconSet.CLASSIC.id)
+            ?: MonitorIconSet.CLASSIC.id
+        set(value) = prefs.edit()
+            .putString(KEY_SYSTEM_MONITOR_ICON_SET, MonitorIconSet.fromId(value).id)
+            .apply()
+
+    /** null = pakai warna bawaan tema. */
+    var systemMonitorBgColor: Int?
+        get() = if (prefs.contains(KEY_SYSTEM_MONITOR_BG)) prefs.getInt(KEY_SYSTEM_MONITOR_BG, 0) else null
+        set(value) = prefs.edit().apply {
+            if (value == null) remove(KEY_SYSTEM_MONITOR_BG) else putInt(KEY_SYSTEM_MONITOR_BG, value)
+        }.apply()
+
+    var systemMonitorAccentColor: Int?
+        get() = if (prefs.contains(KEY_SYSTEM_MONITOR_ACCENT)) prefs.getInt(KEY_SYSTEM_MONITOR_ACCENT, 0) else null
+        set(value) = prefs.edit().apply {
+            if (value == null) remove(KEY_SYSTEM_MONITOR_ACCENT) else putInt(KEY_SYSTEM_MONITOR_ACCENT, value)
+        }.apply()
+
+    /** true = tampilan detail, false = ringkas. */
+    var systemMonitorExpanded: Boolean
+        get() = prefs.getBoolean(KEY_SYSTEM_MONITOR_EXPANDED, true)
+        set(value) = prefs.edit().putBoolean(KEY_SYSTEM_MONITOR_EXPANDED, value).apply()
+
+    /** Dipulihkan saat service (re)start. */
+    var systemMonitorEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SYSTEM_MONITOR_ENABLED, false)
+        set(value) = prefs.edit().putBoolean(KEY_SYSTEM_MONITOR_ENABLED, value).apply()
+
     // ── Menu theme ───────────────────────────────────────────────────────────
 
     var menuTheme: String
@@ -205,6 +235,11 @@ class SettingsRepository(context: Context) {
         const val KEY_LONG_PRESS_ACTION = "long_press_action"
         const val KEY_MENU_THEME        = "menu_theme"
         const val KEY_SYSTEM_MONITOR_THEME = "system_monitor_theme"
+        const val KEY_SYSTEM_MONITOR_ICON_SET = "system_monitor_icon_set"
+        const val KEY_SYSTEM_MONITOR_BG = "system_monitor_bg_color"
+        const val KEY_SYSTEM_MONITOR_ACCENT = "system_monitor_accent_color"
+        const val KEY_SYSTEM_MONITOR_EXPANDED = "system_monitor_expanded"
+        const val KEY_SYSTEM_MONITOR_ENABLED = "system_monitor_enabled"
         const val KEY_MENU_CUSTOM_COLOR = "menu_custom_color"
 
         // New keys — gradient

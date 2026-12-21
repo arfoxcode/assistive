@@ -108,6 +108,9 @@ class FloatingButtonService : Service() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         rebuildButton()
         startWatchdog()
+        if (settings.systemMonitorEnabled && android.provider.Settings.canDrawOverlays(this)) {
+            showSystemMonitor()
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -1046,17 +1049,28 @@ class FloatingButtonService : Service() {
         if (current?.isShowing() == true) {
             current.dismiss()
             systemMonitorOverlay = null
-            return
+            settings.systemMonitorEnabled = false
+        } else {
+            showSystemMonitor()
         }
+    }
 
+    private fun showSystemMonitor() {
         try {
             val overlay = SystemMonitorOverlay(this, windowManager, settings)
             overlay.show()
             systemMonitorOverlay = overlay
+            settings.systemMonitorEnabled = true
         } catch (error: Exception) {
             systemMonitorOverlay = null
+            settings.systemMonitorEnabled = false   // jangan ulangi kegagalan tiap restart
             android.util.Log.e("FloatingButtonService", "Unable to show system monitor", error)
         }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        systemMonitorOverlay?.let { overlay -> gestureHandler.post { overlay.clampToScreen() } }
     }
 
     // ── System Panel ──────────────────────────────────────────────────────────
