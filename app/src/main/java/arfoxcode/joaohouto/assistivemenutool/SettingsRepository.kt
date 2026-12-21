@@ -116,6 +116,15 @@ class SettingsRepository(context: Context) {
         get() = prefs.getString(KEY_ANIMATION_STYLE, ANIM_NONE) ?: ANIM_NONE
         set(value) = prefs.edit().putString(KEY_ANIMATION_STYLE, value).apply()
 
+    // ── System monitor appearance ────────────────────────────────────────────
+
+    var systemMonitorTheme: String
+        get() = prefs.getString(KEY_SYSTEM_MONITOR_THEME, MonitorTheme.CLASSIC.id)
+            ?: MonitorTheme.CLASSIC.id
+        set(value) = prefs.edit()
+            .putString(KEY_SYSTEM_MONITOR_THEME, MonitorTheme.fromId(value).id)
+            .apply()
+
     // ── Menu theme ───────────────────────────────────────────────────────────
 
     var menuTheme: String
@@ -195,6 +204,7 @@ class SettingsRepository(context: Context) {
         const val KEY_FAVORITE_SLOTS    = "favorite_slots"
         const val KEY_LONG_PRESS_ACTION = "long_press_action"
         const val KEY_MENU_THEME        = "menu_theme"
+        const val KEY_SYSTEM_MONITOR_THEME = "system_monitor_theme"
         const val KEY_MENU_CUSTOM_COLOR = "menu_custom_color"
 
         // New keys — gradient
