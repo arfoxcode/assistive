@@ -32,6 +32,7 @@ enum class MenuAction {
         VIBRATE_MODE   -> R.drawable.ic_vibrate
         VOLUME_PANEL   -> R.drawable.ic_volume_panel
         SYSTEM_PANEL   -> R.drawable.ic_system_panel
+        SYSTEM_MONITOR -> R.drawable.ic_system_panel
         AIRPLANE_MODE  -> R.drawable.ic_airplane
     }
 
@@ -56,6 +57,7 @@ enum class MenuAction {
         VIBRATE_MODE   -> R.string.action_vibrate_mode
         VOLUME_PANEL   -> R.string.action_volume_panel
         SYSTEM_PANEL   -> R.string.action_system_panel
+        SYSTEM_MONITOR -> R.string.action_system_monitor
         AIRPLANE_MODE  -> R.string.action_airplane_mode
     }
 }
