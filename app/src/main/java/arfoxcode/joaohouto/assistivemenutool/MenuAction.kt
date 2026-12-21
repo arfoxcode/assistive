@@ -8,7 +8,7 @@ enum class MenuAction {
     HIDE_BUTTON, FLASHLIGHT,
     WIFI, CELLULAR, BLUETOOTH,
     SILENT_MODE, VIBRATE_MODE,
-    VOLUME_PANEL, SYSTEM_PANEL,
+    VOLUME_PANEL, SYSTEM_PANEL, SYSTEM_MONITOR,
     AIRPLANE_MODE;
 
     fun iconRes(): Int = when (this) {
