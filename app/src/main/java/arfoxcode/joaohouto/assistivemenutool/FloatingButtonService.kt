@@ -94,6 +94,15 @@ class FloatingButtonService : Service() {
         }
     }
 
+    private val idleScreenReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> stopIdleAnimation()
+                Intent.ACTION_SCREEN_ON -> if (!isButtonHidden) startIdleAnimation()
+            }
+        }
+    }
+
     // ── Lifecycle ────────────────────────────────────────────────────────────
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -107,6 +116,14 @@ class FloatingButtonService : Service() {
         startForeground(NOTIFICATION_ID, buildNotification())
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         rebuildButton()
+        androidx.core.content.ContextCompat.registerReceiver(
+            this, idleScreenReceiver,
+            android.content.IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+            },
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         if (settings.systemMonitorEnabled && android.provider.Settings.canDrawOverlays(this)) {
             showSystemMonitor()
         }
@@ -127,6 +144,7 @@ class FloatingButtonService : Service() {
 
     override fun onDestroy() {
         isRunning = false
+        try { unregisterReceiver(idleScreenReceiver) } catch (_: IllegalArgumentException) {}
         // Hentikan idle animator — cegah memory leak
         stopIdleAnimation()
         if (isFlashlightOn) try { toggleFlashlight() } catch (_: Exception) {}
@@ -190,7 +208,7 @@ class FloatingButtonService : Service() {
 
         params = WindowManager.LayoutParams(
             sizePx, sizePx,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            overlayWindowType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
@@ -400,6 +418,8 @@ class FloatingButtonService : Service() {
 
     private fun startIdleAnimation() {
         stopIdleAnimation() // pastikan tidak double
+        // Jangan menganimasikan tombol yang tidak dilihat siapa pun.
+        if (!getSystemService(android.os.PowerManager::class.java).isInteractive) return
         val style = settings.animationStyle
 
         idleAnimator = when (style) {
@@ -606,7 +626,7 @@ class FloatingButtonService : Service() {
         val overlay = buildMenuOverlay()
         windowManager.addView(overlay, WindowManager.LayoutParams(
             MATCH_PARENT, MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            overlayWindowType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT
@@ -899,7 +919,7 @@ class FloatingButtonService : Service() {
     private fun showFavorites() {
         if (favoritesOverlayView != null) return
         val panel = buildFavoritesPanel()
-        windowManager.addView(panel, WindowManager.LayoutParams(MATCH_PARENT, MATCH_PARENT, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT))
+        windowManager.addView(panel, WindowManager.LayoutParams(MATCH_PARENT, MATCH_PARENT, overlayWindowType(), WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT))
         favoritesOverlayView = panel
         panel.alpha = 0f; panel.scaleX = 0.85f; panel.scaleY = 0.85f
         panel.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(MENU_SHOW_MS).setInterpolator(DecelerateInterpolator()).start()
@@ -1045,7 +1065,7 @@ class FloatingButtonService : Service() {
     private fun showVolumePanel() {
         if (volumePanelView != null) return
         val panel = buildVolumePanelView()
-        windowManager.addView(panel, WindowManager.LayoutParams(MATCH_PARENT, MATCH_PARENT, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT))
+        windowManager.addView(panel, WindowManager.LayoutParams(MATCH_PARENT, MATCH_PARENT, overlayWindowType(), WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT))
         volumePanelView = panel; panel.alpha = 0f; panel.scaleX = 0.9f; panel.scaleY = 0.9f
         panel.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(200).setInterpolator(DecelerateInterpolator()).start()
     }
@@ -1118,7 +1138,7 @@ class FloatingButtonService : Service() {
     private fun showSystemPanel() {
         if (systemPanelView != null) return
         val panel = buildSystemPanelView()
-        windowManager.addView(panel, WindowManager.LayoutParams(MATCH_PARENT, MATCH_PARENT, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT))
+        windowManager.addView(panel, WindowManager.LayoutParams(MATCH_PARENT, MATCH_PARENT, overlayWindowType(), WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT))
         systemPanelView = panel; panel.alpha = 0f; panel.scaleX = 0.85f; panel.scaleY = 0.85f
         panel.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(200).setInterpolator(DecelerateInterpolator()).start()
     }
@@ -1168,6 +1188,7 @@ class FloatingButtonService : Service() {
     // ── Notification ──────────────────────────────────────────────────────────
 
     private fun createNotificationChannel() {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return
         val channel = NotificationChannel(CHANNEL_ID, getString(R.string.app_name), NotificationManager.IMPORTANCE_LOW)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }

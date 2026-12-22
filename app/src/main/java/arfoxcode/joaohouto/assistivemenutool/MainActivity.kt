@@ -91,7 +91,9 @@ class MainActivity : ComponentActivity() {
                                 action = FloatingButtonService.ACTION_STOP
                             })
                         } else {
-                            startForegroundService(Intent(this, FloatingButtonService::class.java))
+                            androidx.core.content.ContextCompat.startForegroundService(
+                                this, Intent(this, FloatingButtonService::class.java)
+                            )
                         }
                     },
                     getInstalledApps                 = { AppListLoader.load(applicationContext) },
