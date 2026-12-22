@@ -1060,24 +1060,24 @@ private fun SliderRow(label: String, value: Float, range: ClosedFloatingPointRan
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
-private fun ModernCard(content: @Composable ColumnScope.() -> Unit) {
+internal fun ModernCard(content: @Composable ColumnScope.() -> Unit) {
     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
         Column(modifier = Modifier.padding(20.dp), content = content)
     }
 }
 
 @Composable
-private fun ModernDivider(modifier: Modifier = Modifier) {
+internal fun ModernDivider(modifier: Modifier = Modifier) {
     HorizontalDivider(modifier = modifier, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 }
 
 @Composable
-private fun SettingRow(label: String, content: @Composable () -> Unit) {
+internal fun SettingRow(label: String, content: @Composable () -> Unit) {
     Column { Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.height(6.dp)); content() }
 }
 
 @Composable
-private fun ColorChip(label: String, color: Color, onClick: () -> Unit) {
+internal fun ColorChip(label: String, color: Color, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
