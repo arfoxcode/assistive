@@ -65,9 +65,12 @@ class MainActivity : ComponentActivity() {
         settings = SettingsRepository(this)
         enableEdgeToEdge()
         setContent {
-            AssistiveMenuToolTheme {
+            var appTheme by remember { mutableStateOf(settings.appTheme) }
+            AssistiveMenuToolTheme(themeMode = appTheme) {
                 MainScreen(
                     settings                         = settings,
+                    appTheme                         = appTheme,
+                    onThemeChange                    = { appTheme = it; settings.appTheme = it },
                     hasOverlayPermission             = { Settings.canDrawOverlays(this) },
                     hasAccessibilityService          = { isAccessibilityServiceEnabled() },
                     requestOverlayPermission         = {
@@ -167,6 +170,8 @@ data class AppInfo(val packageName: String, val label: String, val icon: Bitmap?
 @Composable
 private fun MainScreen(
     settings: SettingsRepository,
+    appTheme: String,
+    onThemeChange: (String) -> Unit,
     hasOverlayPermission: () -> Boolean,
     hasAccessibilityService: () -> Boolean,
     requestOverlayPermission: () -> Unit,
@@ -252,8 +257,33 @@ private fun MainScreen(
         )
     }
 
-    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var selectedDestination by remember { mutableIntStateOf(0) }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 8.dp) {
+                val destinations = listOf("Home", "Customize", "Settings")
+                val symbols = listOf("⌂", "✦", "⚙")
+                destinations.forEachIndexed { index, label ->
+                    NavigationBarItem(
+                        selected = selectedDestination == index,
+                        onClick = {
+                            selectedDestination = index
+                            scope.launch { listState.animateScrollToItem(listOf(0, 3, 8)[index]) }
+                        },
+                        icon = { Text(symbols[index], style = MaterialTheme.typography.titleLarge) },
+                        label = { Text(label) },
+                        alwaysShowLabel = true
+                    )
+                }
+            }
+        }
+    ) { padding ->
         LazyColumn(
+            state = listState,
             modifier            = Modifier.fillMaxSize().padding(padding),
             contentPadding      = PaddingValues(bottom = 40.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp)
@@ -266,6 +296,8 @@ private fun MainScreen(
                     onToggle       = { if (allGranted) toggleService() }
                 )
             }
+
+            item { ThemeModeCard(appTheme = appTheme, onThemeChange = onThemeChange) }
 
             // ── Permissions ────────────────────────────────────────────────
             item {
@@ -374,6 +406,20 @@ private fun MainScreen(
                 SectionLabel(stringResource(R.string.title_favorites))
                 FavoritesSection(settings, getInstalledApps)
                 Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun ThemeModeCard(appTheme: String, onThemeChange: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
+        Text("APPEARANCE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+        Spacer(Modifier.height(8.dp))
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            listOf("system" to "System", "light" to "Daylight", "dark" to "Midnight").forEachIndexed { index, pair ->
+                SegmentedButton(selected = appTheme == pair.first, onClick = { onThemeChange(pair.first) }, shape = SegmentedButtonDefaults.itemShape(index, 3)) { Text(pair.second, style = MaterialTheme.typography.labelMedium) }
             }
         }
     }
