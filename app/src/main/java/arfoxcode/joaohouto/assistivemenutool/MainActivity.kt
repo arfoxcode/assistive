@@ -1018,14 +1018,7 @@ private fun AppPickerDialog(apps: List<AppInfo>, onDismiss: () -> Unit, onPick: 
 
 @Composable
 private fun ActionPickerDialog(onDismiss: () -> Unit, onPick: (MenuAction) -> Unit) {
-    val categories = listOf(
-        "Navigation" to listOf(MenuAction.HOME, MenuAction.BACK, MenuAction.RECENTS, MenuAction.LOCK, MenuAction.SCREENSHOT),
-        "Volume"     to listOf(MenuAction.VOLUME_UP, MenuAction.VOLUME_DOWN, MenuAction.VOLUME_PANEL),
-        "Sound & Mode" to listOf(MenuAction.SILENT_MODE, MenuAction.VIBRATE_MODE),
-        "Connectivity" to listOf(MenuAction.WIFI, MenuAction.CELLULAR, MenuAction.BLUETOOTH, MenuAction.AIRPLANE_MODE),
-        "Tools"      to listOf(MenuAction.FLASHLIGHT, MenuAction.NOTIFICATIONS, MenuAction.QUICK_SETTINGS, MenuAction.SYSTEM_PANEL),
-        "App"        to listOf(MenuAction.FAVORITES, MenuAction.OPEN_APP, MenuAction.HIDE_BUTTON)
-    )
+    val categories = actionCategories
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
             Column(modifier = Modifier.padding(20.dp).heightIn(max = 560.dp)) {

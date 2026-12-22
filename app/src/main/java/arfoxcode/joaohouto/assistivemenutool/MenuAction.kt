@@ -32,7 +32,7 @@ enum class MenuAction {
         VIBRATE_MODE   -> R.drawable.ic_vibrate
         VOLUME_PANEL   -> R.drawable.ic_volume_panel
         SYSTEM_PANEL   -> R.drawable.ic_system_panel
-        SYSTEM_MONITOR -> R.drawable.ic_system_panel
+        SYSTEM_MONITOR -> R.drawable.ic_mon_ram_classic
         AIRPLANE_MODE  -> R.drawable.ic_airplane
     }
 
@@ -61,3 +61,19 @@ enum class MenuAction {
         AIRPLANE_MODE  -> R.string.action_airplane_mode
     }
 }
+
+/**
+ * Kategori di pemilih aksi. Aksi baru WAJIB dimasukkan di sini, kalau tidak
+ * pengguna tidak bisa memasangnya (dijaga oleh MenuActionTest).
+ */
+internal val actionCategories: List<Pair<String, List<MenuAction>>> = listOf(
+    "Navigation" to listOf(MenuAction.HOME, MenuAction.BACK, MenuAction.RECENTS, MenuAction.LOCK, MenuAction.SCREENSHOT),
+    "Volume" to listOf(MenuAction.VOLUME_UP, MenuAction.VOLUME_DOWN, MenuAction.VOLUME_PANEL),
+    "Sound & Mode" to listOf(MenuAction.SILENT_MODE, MenuAction.VIBRATE_MODE),
+    "Connectivity" to listOf(MenuAction.WIFI, MenuAction.CELLULAR, MenuAction.BLUETOOTH, MenuAction.AIRPLANE_MODE),
+    "Tools" to listOf(
+        MenuAction.FLASHLIGHT, MenuAction.NOTIFICATIONS, MenuAction.QUICK_SETTINGS,
+        MenuAction.SYSTEM_PANEL, MenuAction.SYSTEM_MONITOR
+    ),
+    "App" to listOf(MenuAction.FAVORITES, MenuAction.OPEN_APP, MenuAction.HIDE_BUTTON)
+)
