@@ -107,7 +107,6 @@ class FloatingButtonService : Service() {
         startForeground(NOTIFICATION_ID, buildNotification())
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         rebuildButton()
-        startWatchdog()
         if (settings.systemMonitorEnabled && android.provider.Settings.canDrawOverlays(this)) {
             showSystemMonitor()
         }
@@ -128,7 +127,6 @@ class FloatingButtonService : Service() {
 
     override fun onDestroy() {
         isRunning = false
-        stopWatchdog()
         // Hentikan idle animator — cegah memory leak
         stopIdleAnimation()
         if (isFlashlightOn) try { toggleFlashlight() } catch (_: Exception) {}
@@ -147,21 +145,7 @@ class FloatingButtonService : Service() {
         super.onDestroy()
     }
 
-    // ── Watchdog ─────────────────────────────────────────────────────────────
 
-    private val watchdogHandler = android.os.Handler(android.os.Looper.getMainLooper())
-    private val watchdogRunnable = object : Runnable {
-        override fun run() {
-            try {
-                val nm = getSystemService(android.app.NotificationManager::class.java)
-                nm.notify(NOTIFICATION_ID, buildNotification())
-            } catch (_: Exception) {}
-            watchdogHandler.postDelayed(this, WATCHDOG_INTERVAL_MS)
-        }
-    }
-
-    private fun startWatchdog() = watchdogHandler.postDelayed(watchdogRunnable, WATCHDOG_INTERVAL_MS)
-    private fun stopWatchdog()  = watchdogHandler.removeCallbacks(watchdogRunnable)
 
     // ── Schedule restart ──────────────────────────────────────────────────────
 
@@ -1168,7 +1152,6 @@ class FloatingButtonService : Service() {
         private const val DOUBLE_TAP_MS         = 280L
         private val SINGLE_TAP_TOKEN            = Any()
         private const val HIDE_RESTORE_MS       = 5000L
-        private const val WATCHDOG_INTERVAL_MS  = 30_000L
         private const val RESTART_DELAY_MS      = 1_000L
         private const val RESTART_REQUEST_CODE  = 9001
     }

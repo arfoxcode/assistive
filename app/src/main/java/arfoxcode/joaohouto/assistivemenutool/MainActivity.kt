@@ -33,6 +33,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -90,7 +93,7 @@ class MainActivity : ComponentActivity() {
                             startForegroundService(Intent(this, FloatingButtonService::class.java))
                         }
                     },
-                    getInstalledApps                 = { getInstalledApps() },
+                    getInstalledApps                 = { AppListLoader.load(applicationContext) },
                     isBatteryOptimized               = { isBatteryOptimized() },
                     requestIgnoreBatteryOptimization = { requestIgnoreBatteryOptimization() },
                     isDeviceAdminActive              = { isDeviceAdminActive() },
@@ -133,35 +136,7 @@ class MainActivity : ComponentActivity() {
             Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
         return enabled.contains(packageName, ignoreCase = true)
     }
-
-    private fun getInstalledApps(): List<AppInfo> {
-        val pm = packageManager
-        val launcherIntent = Intent(Intent.ACTION_MAIN).also { it.addCategory(Intent.CATEGORY_LAUNCHER) }
-        val flag = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M)
-            PackageManager.MATCH_ALL else 0
-        return pm.queryIntentActivities(launcherIntent, flag)
-            .mapNotNull { resolveInfo ->
-                val ai  = resolveInfo.activityInfo?.applicationInfo ?: return@mapNotNull null
-                val pkg = ai.packageName
-                if (pkg == packageName) return@mapNotNull null
-                AppInfo(
-                    packageName = pkg,
-                    label       = pm.getApplicationLabel(ai).toString(),
-                    icon        = try {
-                        val d   = pm.getApplicationIcon(pkg)
-                        val w   = d.intrinsicWidth.coerceAtLeast(1)
-                        val h   = d.intrinsicHeight.coerceAtLeast(1)
-                        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                        d.setBounds(0, 0, w, h); d.draw(Canvas(bmp)); bmp
-                    } catch (_: Exception) { null }
-                )
-            }
-            .distinctBy { it.packageName }
-            .sortedBy { it.label.lowercase() }
-    }
 }
-
-data class AppInfo(val packageName: String, val label: String, val icon: Bitmap?)
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Main Screen
@@ -178,7 +153,7 @@ private fun MainScreen(
     openAccessibilitySettings: () -> Unit,
     isServiceRunning: () -> Boolean,
     toggleService: () -> Unit,
-    getInstalledApps: () -> List<AppInfo>,
+    getInstalledApps: suspend () -> List<AppInfo>,
     isBatteryOptimized: () -> Boolean,
     requestIgnoreBatteryOptimization: () -> Unit,
     isDeviceAdminActive: () -> Boolean,
@@ -190,14 +165,20 @@ private fun MainScreen(
     var batteryOptimized     by remember { mutableStateOf(isBatteryOptimized()) }
     var deviceAdminActive    by remember { mutableStateOf(isDeviceAdminActive()) }
 
-    LaunchedEffect(Unit) {
-        while (true) {
-            overlayGranted       = hasOverlayPermission()
-            accessibilityEnabled = hasAccessibilityService()
-            serviceRunning       = isServiceRunning()
-            batteryOptimized     = isBatteryOptimized()
-            deviceAdminActive    = isDeviceAdminActive()
-            delay(500)
+    // Polling hanya saat layar terlihat (STARTED). Dulu: tiap 500 ms selamanya, termasuk di background.
+    // Izin overlay, aksesibilitas, dan status service berubah di luar aplikasi, jadi tetap perlu polling
+    // ringan; baterai dan device admin hanya berubah lewat dialog sistem, cukup dicek saat kembali.
+    val lifecycle = (LocalContext.current as ComponentActivity).lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            batteryOptimized  = isBatteryOptimized()
+            deviceAdminActive = isDeviceAdminActive()
+            while (true) {
+                overlayGranted       = hasOverlayPermission()
+                accessibilityEnabled = hasAccessibilityService()
+                serviceRunning       = isServiceRunning()
+                delay(1000)
+            }
         }
     }
 
@@ -791,7 +772,7 @@ private fun GestureRow(icon: Int, gesture: String, action: String, locked: Boole
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
-private fun PopupSlotsSection(settings: SettingsRepository, getInstalledApps: () -> List<AppInfo>) {
+private fun PopupSlotsSection(settings: SettingsRepository, getInstalledApps: suspend () -> List<AppInfo>) {
     var slots            by remember { mutableStateOf(settings.popupSlots) }
     var editingSlot      by remember { mutableStateOf<Int?>(null) }
     var showAppPicker    by remember { mutableStateOf(false) }
@@ -875,7 +856,7 @@ private fun PopupSlotCard(slot: PopupSlot, modifier: Modifier = Modifier, onTap:
 }
 
 @Composable
-private fun FavoritesSection(settings: SettingsRepository, getInstalledApps: () -> List<AppInfo>) {
+private fun FavoritesSection(settings: SettingsRepository, getInstalledApps: suspend () -> List<AppInfo>) {
     var slots           by remember { mutableStateOf(settings.favoriteSlots) }
     var editingSlot     by remember { mutableStateOf<Int?>(null) }
     var showAppPicker   by remember { mutableStateOf(false) }
@@ -944,7 +925,7 @@ private fun AppPickerDialog(apps: List<AppInfo>, onDismiss: () -> Unit, onPick: 
                 else androidx.compose.foundation.lazy.LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     items(filtered, key = { it.packageName }) { app ->
                         Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onPick(app) }.padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (app.icon != null) Image(bitmap = app.icon.asImageBitmap(), contentDescription = null, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)))
+                            if (app.icon != null) Image(bitmap = app.icon, contentDescription = null, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)))
                             else Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) { Text(app.label.firstOrNull()?.uppercase() ?: "?", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onPrimaryContainer) }
                             Spacer(Modifier.width(12.dp))
                             Column { Text(app.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium); Text(app.packageName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
