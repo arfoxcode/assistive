@@ -54,7 +54,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import arfoxcode.joaohouto.assistivemenutool.ui.theme.AssistiveMenuToolTheme
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
@@ -259,8 +258,12 @@ private fun MainScreen(
     }
 
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    val scope = rememberCoroutineScope()
     var selectedDestination by remember { mutableIntStateOf(0) }
+    var pendingScrollTarget by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(pendingScrollTarget) {
+        listState.animateScrollToItem(pendingScrollTarget)
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -273,7 +276,7 @@ private fun MainScreen(
                         selected = selectedDestination == index,
                         onClick = {
                             selectedDestination = index
-                            scope.launch { listState.animateScrollToItem(listOf(0, 3, 8)[index]) }
+                            pendingScrollTarget = listOf(0, 3, 8)[index]
                         },
                         icon = { Text(symbols[index], style = MaterialTheme.typography.titleLarge) },
                         label = { Text(label) },
