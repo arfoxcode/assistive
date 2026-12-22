@@ -42,4 +42,11 @@ class MonitorFormatTest {
     @Test fun clampViewLargerThanScreen() {
         assertEquals(0 to 0, clampPosition(40, 40, 2000, 3000, 1080, 1920))
     }
+
+    @Test fun scaleIsClamped() {
+        assertEquals(MONITOR_SCALE_MIN, clampScale(0.1f), 0f)
+        assertEquals(MONITOR_SCALE_MAX, clampScale(9f), 0f)
+        assertEquals(1.2f, clampScale(1.2f), 0f)
+        assertEquals(1f, clampScale(Float.NaN), 0f)
+    }
 }

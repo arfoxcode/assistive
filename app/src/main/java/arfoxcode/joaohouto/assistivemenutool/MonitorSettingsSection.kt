@@ -21,6 +21,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -35,6 +36,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 private val PREVIEW_STATS = SystemStats(
     storageUsed = 62, storageTotal = 100,
@@ -54,6 +56,7 @@ internal fun MonitorSettingsSection(
     onColorRequest: (String) -> Unit
 ) {
     var style by remember { mutableStateOf(resolveMonitorStyle(settings)) }
+    var scale by remember { mutableStateOf(settings.systemMonitorScale) }
 
     // Perubahan warna datang dari dialog di induk, jadi dengarkan prefs langsung.
     DisposableEffect(settings) {
@@ -77,12 +80,26 @@ internal fun MonitorSettingsSection(
 
     ModernCard {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            SystemMonitorCard(
-                stats = PREVIEW_STATS,
-                style = style,
-                expanded = settings.systemMonitorExpanded
-            )
+            MonitorScale(scale) {
+                SystemMonitorCard(
+                    stats = PREVIEW_STATS,
+                    style = style,
+                    expanded = settings.systemMonitorExpanded
+                )
+            }
         }
+        Spacer(Modifier.height(16.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(stringResource(R.string.label_monitor_size), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Text("${(scale * 100).roundToInt()}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        }
+        Slider(
+            value = scale,
+            onValueChange = { scale = it },                                  // pratinjau saja
+            onValueChangeFinished = { settings.systemMonitorScale = scale }, // simpan sekali
+            valueRange = MONITOR_SCALE_MIN..MONITOR_SCALE_MAX,
+            steps = 7
+        )
         Spacer(Modifier.height(20.dp))
         ModernDivider()
         Spacer(Modifier.height(12.dp))

@@ -35,3 +35,10 @@ internal fun clampPosition(
     val maxY = (screenHeight - viewHeight).coerceAtLeast(0)
     return x.coerceIn(0, maxX) to y.coerceIn(0, maxY)
 }
+
+internal const val MONITOR_SCALE_MIN = 0.7f
+internal const val MONITOR_SCALE_MAX = 1.5f
+
+/** Jaga skala widget dalam rentang yang masih terbaca; nilai rusak kembali ke 1. */
+internal fun clampScale(value: Float): Float =
+    if (value.isNaN()) 1f else value.coerceIn(MONITOR_SCALE_MIN, MONITOR_SCALE_MAX)

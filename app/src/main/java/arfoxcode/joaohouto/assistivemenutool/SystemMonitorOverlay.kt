@@ -50,17 +50,20 @@ class SystemMonitorOverlay(
     private var stats by mutableStateOf(EMPTY_STATS)
     private var style by mutableStateOf(resolveMonitorStyle(settings))
     private var expanded by mutableStateOf(settings.systemMonitorExpanded)
+    private var scale by mutableStateOf(settings.systemMonitorScale)
 
     private val view = ComposeView(context).apply {
         setViewTreeLifecycleOwner(owner)
         setViewTreeSavedStateRegistryOwner(owner)
         setContent {
-            SystemMonitorCard(
-                stats = stats,
-                style = style,
-                expanded = expanded,
-                modifier = Modifier.widthIn(min = 120.dp, max = 260.dp)
-            )
+            MonitorScale(scale) {
+                SystemMonitorCard(
+                    stats = stats,
+                    style = style,
+                    expanded = expanded,
+                    modifier = Modifier.widthIn(min = 120.dp, max = 260.dp)
+                )
+            }
         }
     }
 
@@ -98,7 +101,8 @@ class SystemMonitorOverlay(
         SettingsRepository.KEY_SYSTEM_MONITOR_ICON_SET,
         SettingsRepository.KEY_SYSTEM_MONITOR_BG,
         SettingsRepository.KEY_SYSTEM_MONITOR_ACCENT,
-        SettingsRepository.KEY_SYSTEM_MONITOR_EXPANDED
+        SettingsRepository.KEY_SYSTEM_MONITOR_EXPANDED,
+        SettingsRepository.KEY_SYSTEM_MONITOR_SCALE
     )
 
     // Harus disimpan di properti: SharedPreferences hanya memegang referensi lemah.
@@ -106,7 +110,7 @@ class SystemMonitorOverlay(
         if (key in styleKeys) {
             style = resolveMonitorStyle(settings)
             expanded = settings.systemMonitorExpanded
-            view.post { clampToScreen() }
+            scale = settings.systemMonitorScale
         }
     }
 
@@ -133,6 +137,10 @@ class SystemMonitorOverlay(
 
     init {
         view.setOnTouchListener(::handleTouch)
+        // Ukuran berubah (skala, ringkas/detail): pastikan widget tetap di dalam layar.
+        view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            view.post { clampToScreen() }
+        }
     }
 
     fun show() {

@@ -151,6 +151,11 @@ class SettingsRepository(context: Context) {
             if (value == null) remove(KEY_SYSTEM_MONITOR_ACCENT) else putInt(KEY_SYSTEM_MONITOR_ACCENT, value)
         }.apply()
 
+    /** Skala ukuran widget monitor (1.0 = bawaan). */
+    var systemMonitorScale: Float
+        get() = clampScale(prefs.getFloat(KEY_SYSTEM_MONITOR_SCALE, 1f))
+        set(value) = prefs.edit().putFloat(KEY_SYSTEM_MONITOR_SCALE, clampScale(value)).apply()
+
     /** true = tampilan detail, false = ringkas. */
     var systemMonitorExpanded: Boolean
         get() = prefs.getBoolean(KEY_SYSTEM_MONITOR_EXPANDED, true)
@@ -261,6 +266,7 @@ class SettingsRepository(context: Context) {
         const val KEY_SYSTEM_MONITOR_ACCENT = "system_monitor_accent_color"
         const val KEY_SYSTEM_MONITOR_EXPANDED = "system_monitor_expanded"
         const val KEY_SYSTEM_MONITOR_ENABLED = "system_monitor_enabled"
+        const val KEY_SYSTEM_MONITOR_SCALE = "system_monitor_scale"
         const val KEY_MENU_CUSTOM_COLOR = "menu_custom_color"
         const val KEY_MENU_STYLE = "menu_style"
         const val KEY_MENU_ACCENT = "menu_accent_color"
