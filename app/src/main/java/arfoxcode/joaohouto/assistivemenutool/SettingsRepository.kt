@@ -9,6 +9,10 @@ class SettingsRepository(context: Context) {
     val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    var appTheme: String
+        get() = prefs.getString(KEY_APP_THEME, THEME_SYSTEM) ?: THEME_SYSTEM
+        set(value) = prefs.edit().putString(KEY_APP_THEME, value).apply()
+
     // ── Existing settings ────────────────────────────────────────────────────
 
     var opacity: Float
@@ -196,6 +200,7 @@ class SettingsRepository(context: Context) {
         const val KEY_LONG_PRESS_ACTION = "long_press_action"
         const val KEY_MENU_THEME        = "menu_theme"
         const val KEY_MENU_CUSTOM_COLOR = "menu_custom_color"
+        const val KEY_APP_THEME = "app_theme"
 
         // New keys — gradient
         const val KEY_GRADIENT_ENABLED = "gradient_enabled"
