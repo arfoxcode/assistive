@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -198,6 +199,8 @@ private fun MainScreen(
             "border"    -> Color(settings.borderColor)
             "gradient2" -> Color(settings.gradientColor2)
             "menuCustom"-> Color(settings.menuCustomColor)
+            "menuAccent" -> Color(settings.menuAccentColor
+                ?: defaultMenuAccent(MenuStyle.fromId(settings.menuStyle), isDark = true))
             "monitorBg" -> Color(settings.systemMonitorBgColor
                 ?: monitorDefaultBackground(MonitorTheme.fromId(settings.systemMonitorTheme)).toArgb())
             "monitorAccent" -> Color(settings.systemMonitorAccentColor
@@ -218,6 +221,7 @@ private fun MainScreen(
                     "border"    -> settings.borderColor      = picked.toArgb()
                     "gradient2" -> settings.gradientColor2   = picked.toArgb()
                     "menuCustom"-> settings.menuCustomColor  = picked.toArgb()
+                    "menuAccent" -> settings.menuAccentColor = picked.toArgb()
                     "monitorBg" -> settings.systemMonitorBgColor = picked.toArgb()
                     "monitorAccent" -> settings.systemMonitorAccentColor = picked.toArgb()
                 }
@@ -600,9 +604,50 @@ private fun MenuThemeSection(settings: SettingsRepository, onColorRequest: (Stri
 
     LaunchedEffect(settings.menuCustomColor) { customColor = Color(settings.menuCustomColor) }
 
+    var style  by remember { mutableStateOf(MenuStyle.fromId(settings.menuStyle)) }
+    var accent by remember { mutableStateOf(settings.menuAccentColor) }
+    DisposableEffect(settings) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == SettingsRepository.KEY_MENU_ACCENT) accent = settings.menuAccentColor
+        }
+        settings.prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { settings.prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    val styleLabels = listOf(
+        MenuStyle.CLASSIC to stringResource(R.string.monitor_style_classic),
+        MenuStyle.CYBER   to stringResource(R.string.monitor_style_cyber),
+        MenuStyle.MODERN  to stringResource(R.string.monitor_style_modern)
+    )
+
     ModernCard {
-        MenuThemePreview(theme = theme, customColor = customColor)
+        MenuThemePreview(theme = theme, customColor = customColor, style = style, accent = accent)
         Spacer(Modifier.height(20.dp))
+        ModernDivider()
+        Spacer(Modifier.height(16.dp))
+
+        SettingRow(stringResource(R.string.label_menu_style)) {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                styleLabels.forEachIndexed { i, (value, label) ->
+                    SegmentedButton(
+                        shape    = SegmentedButtonDefaults.itemShape(i, styleLabels.size),
+                        onClick  = { style = value; settings.menuStyle = value.id },
+                        selected = style == value
+                    ) { Text(label, style = MaterialTheme.typography.labelMedium) }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        ColorChip(
+            label = stringResource(R.string.label_menu_accent),
+            color = Color(accent ?: defaultMenuAccent(style, isDark = true))
+        ) { onColorRequest("menuAccent") }
+        if (accent != null) {
+            OutlinedButton(
+                onClick = { settings.menuAccentColor = null },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(stringResource(R.string.action_reset_colors)) }
+        }
+        Spacer(Modifier.height(12.dp))
         ModernDivider()
         Spacer(Modifier.height(16.dp))
 
@@ -649,25 +694,57 @@ private fun MenuThemeSection(settings: SettingsRepository, onColorRequest: (Stri
 }
 
 @Composable
-private fun MenuThemePreview(theme: String, customColor: Color) {
+private fun MenuThemePreview(theme: String, customColor: Color, style: MenuStyle, accent: Int?) {
     val isDarkTheme = androidx.compose.foundation.isSystemInDarkTheme()
-    val panelColor = when (theme) {
-        SettingsRepository.THEME_DARK   -> Color(0xFF16161A)
-        SettingsRepository.THEME_LIGHT  -> Color(0xFFF2F2F7)
-        SettingsRepository.THEME_CUSTOM -> customColor
-        else -> if (isDarkTheme) Color(0xFF16161A) else Color(0xFFF2F2F7)
+    val custom = theme == SettingsRepository.THEME_CUSTOM
+    val isDark = when {
+        custom -> !isLightColor(customColor.toArgb())
+        style == MenuStyle.CYBER -> true
+        theme == SettingsRepository.THEME_DARK -> true
+        theme == SettingsRepository.THEME_LIGHT -> false
+        else -> isDarkTheme
     }
-    val isDark = theme != SettingsRepository.THEME_LIGHT
-    val tileColor = if (isDark) Color.White.copy(alpha = 0.1f) else Color.Black.copy(alpha = 0.06f)
+    val panelColor = when {
+        custom -> customColor
+        style == MenuStyle.CYBER -> Color(0xFF080D12)
+        isDark -> Color(0xFF16161A)
+        else -> Color(0xFFF2F2F7)
+    }
+    val accentColor = Color(accent ?: defaultMenuAccent(style, isDark))
+    val tileColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.06f)
+
+    val panelShape = when (style) {
+        MenuStyle.CLASSIC -> RoundedCornerShape(20.dp)
+        MenuStyle.CYBER   -> CutCornerShape(topStart = 14.dp, bottomEnd = 14.dp)
+        MenuStyle.MODERN  -> RoundedCornerShape(26.dp)
+    }
+    val tileShape = when (style) {
+        MenuStyle.CLASSIC -> RoundedCornerShape(14.dp)
+        MenuStyle.CYBER   -> CutCornerShape(topStart = 8.dp, bottomEnd = 8.dp)
+        MenuStyle.MODERN  -> RoundedCornerShape(18.dp)
+    }
 
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Box(Modifier.width(200.dp).clip(RoundedCornerShape(20.dp)).background(panelColor).padding(12.dp)) {
+        Box(
+            Modifier.width(200.dp).clip(panelShape).background(panelColor)
+                .then(if (style == MenuStyle.CYBER) Modifier.border(1.dp, accentColor, panelShape) else Modifier)
+                .padding(12.dp)
+        ) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 repeat(2) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         repeat(3) {
-                            Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(tileColor), contentAlignment = Alignment.Center) {
-                                Box(Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).background(tileColor.copy(alpha = if (isDark) 0.4f else 0.15f)))
+                            Box(
+                                Modifier.size(48.dp).clip(tileShape)
+                                    .then(if (style == MenuStyle.MODERN) Modifier else Modifier.background(tileColor))
+                                    .then(if (style == MenuStyle.CYBER) Modifier.border(1.dp, accentColor.copy(alpha = 0.6f), tileShape) else Modifier),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                when (style) {
+                                    MenuStyle.MODERN -> Box(Modifier.size(26.dp).clip(CircleShape).background(accentColor.copy(alpha = 0.22f)))
+                                    MenuStyle.CYBER  -> Box(Modifier.size(14.dp).border(2.dp, accentColor))
+                                    MenuStyle.CLASSIC -> Box(Modifier.size(16.dp).clip(RoundedCornerShape(5.dp)).background(accentColor))
+                                }
                             }
                         }
                     }

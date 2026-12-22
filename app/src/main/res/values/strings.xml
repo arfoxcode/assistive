@@ -239,4 +239,6 @@
     <string name="monitor_style_modern">Modern</string>
     <string name="action_reset_colors">Reset colors</string>
     <string name="hint_monitor_how">Add the System Monitor action to your menu to show this window. Tap the window to switch between compact and detailed.</string>
+    <string name="label_menu_style">Menu style</string>
+    <string name="label_menu_accent">Accent color</string>
 </resources>

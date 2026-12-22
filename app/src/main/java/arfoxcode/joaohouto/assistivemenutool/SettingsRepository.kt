@@ -171,6 +171,18 @@ class SettingsRepository(context: Context) {
         get() = prefs.getInt(KEY_MENU_CUSTOM_COLOR, Color.argb(245, 30, 30, 35))
         set(value) = prefs.edit().putInt(KEY_MENU_CUSTOM_COLOR, value).apply()
 
+    /** Gaya menu popup: "classic" | "cyber" | "modern". */
+    var menuStyle: String
+        get() = prefs.getString(KEY_MENU_STYLE, MenuStyle.CLASSIC.id) ?: MenuStyle.CLASSIC.id
+        set(value) = prefs.edit().putString(KEY_MENU_STYLE, MenuStyle.fromId(value).id).apply()
+
+    /** Warna aksen menu; null = bawaan gaya. */
+    var menuAccentColor: Int?
+        get() = if (prefs.contains(KEY_MENU_ACCENT)) prefs.getInt(KEY_MENU_ACCENT, 0) else null
+        set(value) = prefs.edit().apply {
+            if (value == null) remove(KEY_MENU_ACCENT) else putInt(KEY_MENU_ACCENT, value)
+        }.apply()
+
     // ── Gesture settings ─────────────────────────────────────────────────────
 
     var longPressAction: MenuAction
@@ -250,6 +262,8 @@ class SettingsRepository(context: Context) {
         const val KEY_SYSTEM_MONITOR_EXPANDED = "system_monitor_expanded"
         const val KEY_SYSTEM_MONITOR_ENABLED = "system_monitor_enabled"
         const val KEY_MENU_CUSTOM_COLOR = "menu_custom_color"
+        const val KEY_MENU_STYLE = "menu_style"
+        const val KEY_MENU_ACCENT = "menu_accent_color"
 
         // New keys — gradient
         const val KEY_GRADIENT_ENABLED = "gradient_enabled"
