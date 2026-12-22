@@ -257,27 +257,21 @@ private fun MainScreen(
         )
     }
 
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     var selectedDestination by remember { mutableIntStateOf(0) }
-    var pendingScrollTarget by remember { mutableIntStateOf(0) }
-
-    LaunchedEffect(pendingScrollTarget) {
-        listState.animateScrollToItem(pendingScrollTarget)
-    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 8.dp) {
+            NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surface,
+                tonalElevation = 8.dp
+            ) {
                 val destinations = listOf("Home", "Customize", "Settings")
                 val symbols = listOf("⌂", "✦", "⚙")
                 destinations.forEachIndexed { index, label ->
                     NavigationBarItem(
                         selected = selectedDestination == index,
-                        onClick = {
-                            selectedDestination = index
-                            pendingScrollTarget = listOf(0, 3, 8)[index]
-                        },
+                        onClick = { selectedDestination = index },
                         icon = { Text(symbols[index], style = MaterialTheme.typography.titleLarge) },
                         label = { Text(label) },
                         alwaysShowLabel = true
@@ -286,130 +280,116 @@ private fun MainScreen(
             }
         }
     ) { padding ->
-        LazyColumn(
-            state = listState,
-            modifier            = Modifier.fillMaxSize().padding(padding),
-            contentPadding      = PaddingValues(bottom = 40.dp),
-            verticalArrangement = Arrangement.spacedBy(0.dp)
-        ) {
-            // ── Hero header ────────────────────────────────────────────────
-            item {
-                HeroHeader(
-                    serviceRunning = serviceRunning,
-                    allGranted     = allGranted,
-                    onToggle       = { if (allGranted) toggleService() }
-                )
-            }
-
-            item { ThemeModeCard(appTheme = appTheme, onThemeChange = onThemeChange) }
-
-            // ── Permissions ────────────────────────────────────────────────
-            item {
-                SectionLabel("Permissions")
-                Column(
-                    modifier            = Modifier.padding(horizontal = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ModernPermissionRow(
-                        label   = stringResource(R.string.permission_overlay),
-                        granted = overlayGranted,
-                        onRequest = requestOverlayPermission
-                    )
-                    ModernPermissionRow(
-                        label   = stringResource(R.string.permission_accessibility),
-                        granted = accessibilityEnabled,
-                        onRequest = { showAccessibilityDisclosure = true }
-                    )
-                    ModernPermissionRow(
-                        label     = stringResource(R.string.permission_battery),
-                        granted   = !batteryOptimized,
-                        isWarning = batteryOptimized,
-                        onRequest = requestIgnoreBatteryOptimization
-                    )
-                    ModernPermissionRow(
-                        label     = stringResource(R.string.permission_device_admin),
-                        granted   = deviceAdminActive,
-                        isWarning = !deviceAdminActive,
-                        onRequest = requestDeviceAdmin,
-                        subtitle  = if (deviceAdminActive)
-                            stringResource(R.string.device_admin_active)
-                        else
-                            stringResource(R.string.device_admin_inactive)
+        // Setiap tujuan navigasi merender halaman sendiri. Konten halaman lain
+        // tidak ikut ditampilkan atau digulir di halaman aktif.
+        when (selectedDestination) {
+            0 -> LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(padding),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp)
+            ) {
+                item {
+                    HeroHeader(
+                        serviceRunning = serviceRunning,
+                        allGranted = allGranted,
+                        onToggle = { if (allGranted) toggleService() }
                     )
                 }
-                Spacer(Modifier.height(24.dp))
+                item { SectionLabel("Permissions") }
+                item {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ModernPermissionRow(
+                            label = stringResource(R.string.permission_overlay),
+                            granted = overlayGranted,
+                            onRequest = requestOverlayPermission
+                        )
+                        ModernPermissionRow(
+                            label = stringResource(R.string.permission_accessibility),
+                            granted = accessibilityEnabled,
+                            onRequest = { showAccessibilityDisclosure = true }
+                        )
+                        ModernPermissionRow(
+                            label = stringResource(R.string.permission_battery),
+                            granted = !batteryOptimized,
+                            isWarning = batteryOptimized,
+                            onRequest = requestIgnoreBatteryOptimization
+                        )
+                        ModernPermissionRow(
+                            label = stringResource(R.string.permission_device_admin),
+                            granted = deviceAdminActive,
+                            isWarning = !deviceAdminActive,
+                            onRequest = requestDeviceAdmin,
+                            subtitle = if (deviceAdminActive)
+                                stringResource(R.string.device_admin_active)
+                            else
+                                stringResource(R.string.device_admin_inactive)
+                        )
+                    }
+                    Spacer(Modifier.height(24.dp))
+                }
             }
 
-            // ── Button appearance (shape, solid color, border) ─────────────
-            item {
-                SectionLabel(stringResource(R.string.title_appearance))
-                AppearanceSection(
-                    settings       = settings,
-                    onColorRequest = ::openColorPicker
-                )
-                Spacer(Modifier.height(16.dp))
+            1 -> LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(padding),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp)
+            ) {
+                item {
+                    SectionLabel(stringResource(R.string.title_appearance))
+                    AppearanceSection(settings = settings, onColorRequest = ::openColorPicker)
+                    Spacer(Modifier.height(16.dp))
+                }
+                item {
+                    SectionLabel(stringResource(R.string.title_gradient))
+                    GradientSection(settings = settings, onColorPickRequest = ::openColorPicker)
+                    Spacer(Modifier.height(16.dp))
+                }
+                item {
+                    SectionLabel(stringResource(R.string.title_icon_mode))
+                    IconModeSection(settings = settings)
+                    Spacer(Modifier.height(16.dp))
+                }
+                item {
+                    SectionLabel(stringResource(R.string.title_animation))
+                    AnimationSection(settings = settings)
+                    Spacer(Modifier.height(24.dp))
+                }
+                item {
+                    SectionLabel(stringResource(R.string.title_menu_theme))
+                    MenuThemeSection(settings = settings, onColorRequest = ::openColorPicker)
+                    Spacer(Modifier.height(24.dp))
+                }
+                item {
+                    SectionLabel(stringResource(R.string.title_popup_slots))
+                    PopupSlotsSection(settings, getInstalledApps)
+                    Spacer(Modifier.height(24.dp))
+                }
+                item {
+                    SectionLabel(stringResource(R.string.title_favorites))
+                    FavoritesSection(settings, getInstalledApps)
+                    Spacer(Modifier.height(24.dp))
+                }
             }
 
-            // ── Gradient ───────────────────────────────────────────────────
-            item {
-                SectionLabel(stringResource(R.string.title_gradient))
-                GradientSection(
-                    settings          = settings,
-                    onColorPickRequest = ::openColorPicker
-                )
-                Spacer(Modifier.height(16.dp))
-            }
-
-            // ── Icon mode (Dot / Preset / Custom) ──────────────────────────
-            item {
-                SectionLabel(stringResource(R.string.title_icon_mode))
-                IconModeSection(settings = settings)
-                Spacer(Modifier.height(16.dp))
-            }
-
-            // ── Idle animation ─────────────────────────────────────────────
-            item {
-                SectionLabel(stringResource(R.string.title_animation))
-                AnimationSection(settings = settings)
-                Spacer(Modifier.height(24.dp))
-            }
-
-            // ── Menu theme ─────────────────────────────────────────────────
-            item {
-                SectionLabel(stringResource(R.string.title_menu_theme))
-                MenuThemeSection(
-                    settings       = settings,
-                    onColorRequest = ::openColorPicker
-                )
-                Spacer(Modifier.height(24.dp))
-            }
-
-            // ── Button size & opacity ──────────────────────────────────────
-            item {
-                SectionLabel(stringResource(R.string.title_settings))
-                SizeOpacitySection(settings)
-                Spacer(Modifier.height(24.dp))
-            }
-
-            // ── Gestures ───────────────────────────────────────────────────
-            item {
-                SectionLabel(stringResource(R.string.title_gestures))
-                GesturesSection(settings)
-                Spacer(Modifier.height(24.dp))
-            }
-
-            // ── Popup slots ────────────────────────────────────────────────
-            item {
-                SectionLabel(stringResource(R.string.title_popup_slots))
-                PopupSlotsSection(settings, getInstalledApps)
-                Spacer(Modifier.height(24.dp))
-            }
-
-            // ── Favorites ──────────────────────────────────────────────────
-            item {
-                SectionLabel(stringResource(R.string.title_favorites))
-                FavoritesSection(settings, getInstalledApps)
-                Spacer(Modifier.height(24.dp))
+            else -> LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(padding),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp)
+            ) {
+                item { ThemeModeCard(appTheme = appTheme, onThemeChange = onThemeChange) }
+                item {
+                    SectionLabel(stringResource(R.string.title_settings))
+                    SizeOpacitySection(settings)
+                    Spacer(Modifier.height(24.dp))
+                }
+                item {
+                    SectionLabel(stringResource(R.string.title_gestures))
+                    GesturesSection(settings)
+                    Spacer(Modifier.height(24.dp))
+                }
             }
         }
     }
