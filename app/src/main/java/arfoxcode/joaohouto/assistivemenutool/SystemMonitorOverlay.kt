@@ -137,25 +137,66 @@ class SystemMonitorOverlay(
 
     fun show() {
         if (isAttached) return
+
+        var viewAdded = false
+        var preferencesRegistered = false
+        var receiverRegistered = false
+
         owner.start()
         try {
             windowManager.addView(view, layoutParams)
+            viewAdded = true
+            isAttached = true
+
+            prefs.registerOnSharedPreferenceChangeListener(preferenceListener)
+            preferencesRegistered = true
+
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+            }
+            ContextCompat.registerReceiver(
+                appContext, screenReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            receiverRegistered = true
+
+            stats = reader.read() // baseline awal untuk perhitungan kecepatan jaringan
+            handler.postDelayed(updateRunnable, UPDATE_INTERVAL_MS)
+            view.post { clampToScreen() }
         } catch (error: Exception) {
+            // Rollback seluruh resource. Jangan tinggalkan overlay tanpa pemilik.
+            isAttached = false
+            handler.removeCallbacks(updateRunnable)
+
+            if (receiverRegistered) {
+                try {
+                    appContext.unregisterReceiver(screenReceiver)
+                } catch (_: Exception) {
+                }
+            }
+            if (preferencesRegistered) {
+                try {
+                    prefs.unregisterOnSharedPreferenceChangeListener(preferenceListener)
+                } catch (_: Exception) {
+                }
+            }
+            if (viewAdded) {
+                try {
+                    windowManager.removeViewImmediate(view)
+                } catch (_: Exception) {
+                    try {
+                        windowManager.removeView(view)
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+            try {
+                view.disposeComposition()
+            } catch (_: Exception) {
+            }
             owner.stop()
             throw error
         }
-        isAttached = true
-        prefs.registerOnSharedPreferenceChangeListener(preferenceListener)
-        val filter = IntentFilter().apply {
-            addAction(Intent.ACTION_SCREEN_OFF)
-            addAction(Intent.ACTION_SCREEN_ON)
-        }
-        ContextCompat.registerReceiver(
-            appContext, screenReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED
-        )
-        stats = reader.read()   // satu-satunya pembacaan awal (baseline kecepatan)
-        handler.postDelayed(updateRunnable, UPDATE_INTERVAL_MS)
-        view.post { clampToScreen() }
     }
 
     fun dismiss() {
