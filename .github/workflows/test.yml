@@ -27,6 +27,31 @@ jobs:
           set -o pipefail
           ./gradlew testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee gradle.log
 
+      - name: Build debug APK
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
+
+      - name: Lint NewApi (minSdk 24)
+        env:
+          LINT_NEW_API_ONLY: 'true'
+        run: ./gradlew lintDebug --no-daemon
+
+      - name: Show lint findings
+        if: failure()
+        run: |
+          F=app/build/reports/lint-results-debug.txt
+          if [ -f "$F" ]; then
+            MSG=$(grep -E 'Error:' "$F" | sed 's|.*/java/arfoxcode/joaohouto/assistivemenutool/||' | head -40)
+            MSG="${MSG//'%'/'%25'}"
+            echo "::error title=Lint::${MSG//$'\n'/'%0A'}"
+          fi
+
       - name: Show error summary
         if: failure()
         run: |

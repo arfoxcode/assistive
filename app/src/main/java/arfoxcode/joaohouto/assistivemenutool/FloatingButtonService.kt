@@ -57,6 +57,7 @@ class FloatingButtonService : Service() {
     private var menuOverlayView: View? = null
     private var favoritesOverlayView: View? = null
     private var systemPanelView: View? = null
+    private var systemMonitorOverlay: SystemMonitorOverlay? = null
     private var volumePanelView: View? = null
     private var isFlashlightOn = false
     private var isButtonHidden = false
@@ -93,6 +94,15 @@ class FloatingButtonService : Service() {
         }
     }
 
+    private val idleScreenReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> stopIdleAnimation()
+                Intent.ACTION_SCREEN_ON -> if (!isButtonHidden) startIdleAnimation()
+            }
+        }
+    }
+
     // ── Lifecycle ────────────────────────────────────────────────────────────
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -106,7 +116,17 @@ class FloatingButtonService : Service() {
         startForeground(NOTIFICATION_ID, buildNotification())
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         rebuildButton()
-        startWatchdog()
+        androidx.core.content.ContextCompat.registerReceiver(
+            this, idleScreenReceiver,
+            android.content.IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+            },
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        if (settings.systemMonitorEnabled && android.provider.Settings.canDrawOverlays(this)) {
+            showSystemMonitor()
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -124,11 +144,13 @@ class FloatingButtonService : Service() {
 
     override fun onDestroy() {
         isRunning = false
-        stopWatchdog()
+        try { unregisterReceiver(idleScreenReceiver) } catch (_: IllegalArgumentException) {}
         // Hentikan idle animator — cegah memory leak
         stopIdleAnimation()
         if (isFlashlightOn) try { toggleFlashlight() } catch (_: Exception) {}
         settings.prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
+        systemMonitorOverlay?.dismiss()
+        systemMonitorOverlay = null
         listOf(systemPanelView, volumePanelView, favoritesOverlayView, menuOverlayView).forEach {
             it?.let { v -> try { windowManager.removeView(v) } catch (_: Exception) {} }
         }
@@ -141,21 +163,7 @@ class FloatingButtonService : Service() {
         super.onDestroy()
     }
 
-    // ── Watchdog ─────────────────────────────────────────────────────────────
 
-    private val watchdogHandler = android.os.Handler(android.os.Looper.getMainLooper())
-    private val watchdogRunnable = object : Runnable {
-        override fun run() {
-            try {
-                val nm = getSystemService(android.app.NotificationManager::class.java)
-                nm.notify(NOTIFICATION_ID, buildNotification())
-            } catch (_: Exception) {}
-            watchdogHandler.postDelayed(this, WATCHDOG_INTERVAL_MS)
-        }
-    }
-
-    private fun startWatchdog() = watchdogHandler.postDelayed(watchdogRunnable, WATCHDOG_INTERVAL_MS)
-    private fun stopWatchdog()  = watchdogHandler.removeCallbacks(watchdogRunnable)
 
     // ── Schedule restart ──────────────────────────────────────────────────────
 
@@ -200,7 +208,7 @@ class FloatingButtonService : Service() {
 
         params = WindowManager.LayoutParams(
             sizePx, sizePx,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            overlayWindowType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
@@ -410,6 +418,8 @@ class FloatingButtonService : Service() {
 
     private fun startIdleAnimation() {
         stopIdleAnimation() // pastikan tidak double
+        // Jangan menganimasikan tombol yang tidak dilihat siapa pun.
+        if (!getSystemService(android.os.PowerManager::class.java).isInteractive) return
         val style = settings.animationStyle
 
         idleAnimator = when (style) {
@@ -616,8 +626,9 @@ class FloatingButtonService : Service() {
         val overlay = buildMenuOverlay()
         windowManager.addView(overlay, WindowManager.LayoutParams(
             MATCH_PARENT, MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            overlayWindowType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT
         ))
         menuOverlayView = overlay
@@ -696,106 +707,161 @@ class FloatingButtonService : Service() {
     }
 
     private fun resolveTheme(): MenuTheme {
-        val isDark = when (settings.menuTheme) {
-            SettingsRepository.THEME_DARK   -> true
-            SettingsRepository.THEME_LIGHT  -> false
-            SettingsRepository.THEME_CUSTOM -> true
-            else -> {
-                val mode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-                mode == Configuration.UI_MODE_NIGHT_YES
-            }
+        val style = MenuStyle.fromId(settings.menuStyle)
+        val custom = settings.menuTheme == SettingsRepository.THEME_CUSTOM
+        val isDark = when {
+            custom -> !isLightColor(settings.menuCustomColor)   // teks mengikuti terang/gelap warna latar
+            style == MenuStyle.CYBER -> true                    // identitas Cyber: neon di atas gelap
+            settings.menuTheme == SettingsRepository.THEME_DARK -> true
+            settings.menuTheme == SettingsRepository.THEME_LIGHT -> false
+            else -> (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
         }
-        return when (settings.menuTheme) {
-            SettingsRepository.THEME_CUSTOM -> MenuTheme(
-                panelBg    = settings.menuCustomColor,
-                tileBg     = Color.argb(60, 255, 255, 255),
-                tileContBg = Color.argb(50, 255, 255, 255),
-                textColor  = Color.WHITE,
-                labelColor = Color.argb(200, 255, 255, 255),
-                isDark     = true
-            )
-            else -> if (isDark) MenuTheme(
-                panelBg    = Color.argb(245, 22, 22, 26),
-                tileBg     = Color.argb(80, 255, 255, 255),
-                tileContBg = Color.argb(60, 255, 255, 255),
-                textColor  = Color.WHITE,
-                labelColor = Color.argb(200, 255, 255, 255),
-                isDark     = true
-            ) else MenuTheme(
-                panelBg    = Color.argb(245, 242, 242, 247),
-                tileBg     = Color.argb(80, 0, 0, 0),
-                tileContBg = Color.argb(50, 0, 0, 0),
-                textColor  = Color.argb(230, 20, 20, 20),
-                labelColor = Color.argb(160, 20, 20, 20),
-                isDark     = false
-            )
+        val panelBg = when {
+            custom -> settings.menuCustomColor
+            style == MenuStyle.CYBER -> Color.argb(250, 8, 13, 18)
+            isDark -> Color.argb(245, 22, 22, 26)
+            else -> Color.argb(245, 242, 242, 247)
         }
+        val accent = settings.menuAccentColor ?: defaultMenuAccent(style, isDark)
+        return MenuTheme(
+            panelBg = panelBg,
+            tileBg = if (isDark) Color.argb(36, 255, 255, 255) else Color.argb(16, 0, 0, 0),
+            tileContBg = (accent and 0x00FFFFFF) or (0x33 shl 24),
+            textColor = if (isDark) Color.WHITE else Color.argb(230, 20, 20, 20),
+            labelColor = if (isDark) Color.argb(200, 255, 255, 255) else Color.argb(160, 20, 20, 20),
+            isDark = isDark,
+            accent = accent,
+            style = style
+        )
     }
 
     data class MenuTheme(
         val panelBg: Int, val tileBg: Int, val tileContBg: Int,
-        val textColor: Int, val labelColor: Int, val isDark: Boolean
+        val textColor: Int, val labelColor: Int, val isDark: Boolean,
+        val accent: Int, val style: MenuStyle
     )
+
+    // ── Menu panel — satu lapis per tile, panel menyusut mengikuti slot terpakai ─
 
     private fun buildMenuPanel(): View {
         val slots = settings.popupSlots.filter { !it.isEmpty }
         val theme = resolveTheme()
-        val bg = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE; cornerRadius = dpToPx(28).toFloat(); setColor(theme.panelBg)
+        val pad = dpToPx(if (theme.style == MenuStyle.MODERN) 14 else 12)
+        val background: android.graphics.drawable.Drawable = when (theme.style) {
+            MenuStyle.CLASSIC -> roundedRect(dpToPx(22).toFloat(), theme.panelBg)
+            MenuStyle.MODERN -> roundedRect(dpToPx(28).toFloat(), theme.panelBg)
+            MenuStyle.CYBER -> ChamferDrawable(
+                cutPx = dpToPx(14).toFloat(), fillColor = theme.panelBg,
+                strokeColor = theme.accent, strokePx = dpToPx(1).toFloat() * 1.5f
+            )
         }
-        val pad = dpToPx(14)
         return FrameLayout(this).apply {
-            background = bg; setPadding(pad, pad, pad, pad); elevation = dpToPx(12).toFloat()
-            addView(buildMixedGrid(slots))
+            this.background = background
+            setPadding(pad, pad, pad, pad)
+            elevation = if (theme.style == MenuStyle.CYBER) 0f else dpToPx(12).toFloat()
+            addView(buildMixedGrid(slots, theme))
         }
     }
 
-    private fun buildMixedGrid(slots: List<PopupSlot>): View {
-        val cellPx = dpToPx(MENU_ITEM_SIZE_DP); val gapPx = dpToPx(GAP_DP); val cols = 3; val rows = 3
-        val totalPx = cellPx * cols + gapPx * (cols - 1)
-        val theme = resolveTheme()
-        val grid = android.widget.RelativeLayout(this).apply { layoutParams = LinearLayout.LayoutParams(totalPx, totalPx) }
-        for (slot in slots) {
-            val idx = slot.slotIndex.coerceIn(0, 8); val row = idx / cols; val col = idx % cols
-            val span = slot.tileSize.coerceIn(1, minOf(3, cols - col, rows - row))
-            val tilePx = cellPx * span + gapPx * (span - 1)
-            val tileView = buildTileView(slot, tilePx, theme)
-            tileView.layoutParams = android.widget.RelativeLayout.LayoutParams(tilePx, tilePx).apply {
-                leftMargin = col * (cellPx + gapPx); topMargin = row * (cellPx + gapPx)
+    private fun buildMixedGrid(slots: List<PopupSlot>, theme: MenuTheme): View {
+        val cellPx = dpToPx(MENU_ITEM_SIZE_DP)
+        val gapPx = dpToPx(GAP_DP)
+        val layout = computeMenuLayout(slots.map { MenuCell(it.slotIndex, it.tileSize) })
+        val widthPx = cellPx * layout.cols + gapPx * (layout.cols - 1)
+        val heightPx = cellPx * layout.rows + gapPx * (layout.rows - 1)
+        val grid = android.widget.RelativeLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(widthPx, heightPx)
+        }
+        slots.forEachIndexed { index, slot ->
+            val place = layout.placements[index]
+            val tilePx = cellPx * place.span + gapPx * (place.span - 1)
+            val tile = buildTileView(slot, tilePx, theme)
+            tile.layoutParams = android.widget.RelativeLayout.LayoutParams(tilePx, tilePx).apply {
+                leftMargin = place.col * (cellPx + gapPx)
+                topMargin = place.row * (cellPx + gapPx)
             }
-            grid.addView(tileView)
+            grid.addView(tile)
         }
         return grid
     }
 
     private fun buildTileView(slot: PopupSlot, sizePx: Int, theme: MenuTheme): View {
-        val isLarge = sizePx > dpToPx(MENU_ITEM_SIZE_DP); val iconSize = (sizePx * 0.46f).toInt()
-        val iconPad = (sizePx * 0.13f).toInt(); val corner = dpToPx(18).toFloat(); val margin = dpToPx(3)
-        val tileBg = GradientDrawable().apply { shape = GradientDrawable.RECTANGLE; cornerRadius = corner; setColor(theme.tileBg) }
-        val iconContainerBg = GradientDrawable().apply { shape = GradientDrawable.RECTANGLE; cornerRadius = dpToPx(12).toFloat(); setColor(theme.tileContBg) }
+        val style = theme.style
+        val isLarge = sizePx > dpToPx(MENU_ITEM_SIZE_DP)
+        val isAction = slot.type == PopupSlot.SlotType.ACTION
+
+        // Modern: ikon aksi di dalam lingkaran; selain itu ikon langsung di tile.
+        val circle = style == MenuStyle.MODERN && isAction
+        val iconSize = (sizePx * if (circle) 0.50f else if (isAction) 0.34f else 0.46f).toInt()
+        val iconPad = if (circle) (iconSize * 0.24f).toInt() else 0
+
         val icon = ImageView(this).apply {
-            scaleType = ImageView.ScaleType.CENTER_INSIDE; setPadding(iconPad, iconPad, iconPad, iconPad); background = iconContainerBg
-            layoutParams = LinearLayout.LayoutParams(iconSize, iconSize).also { it.gravity = Gravity.CENTER_HORIZONTAL }
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setPadding(iconPad, iconPad, iconPad, iconPad)
+            if (circle) background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(theme.tileContBg)
+            }
+            layoutParams = LinearLayout.LayoutParams(iconSize, iconSize)
+                .also { it.gravity = Gravity.CENTER_HORIZONTAL }
             when (slot.type) {
-                PopupSlot.SlotType.ACTION   -> slot.action?.let { setImageResource(it.iconRes()); setColorFilter(Color.WHITE) }
+                PopupSlot.SlotType.ACTION -> slot.action?.let {
+                    setImageResource(it.iconRes())
+                    setColorFilter(theme.accent)
+                }
                 PopupSlot.SlotType.SHORTCUT -> loadShortcutIcon(this, slot.shortcut)
                 else -> {}
             }
         }
+
         val labelText = when (slot.type) {
             PopupSlot.SlotType.ACTION   -> slot.action?.let { getString(it.labelRes()) } ?: ""
-            PopupSlot.SlotType.SHORTCUT -> slot.shortcut?.label ?: slot.shortcut?.packageName?.let { getAppLabel(it) } ?: ""
+            PopupSlot.SlotType.SHORTCUT -> slot.shortcut?.label
+                ?: slot.shortcut?.packageName?.let { getAppLabel(it) } ?: ""
             else -> ""
         }
         val label = TextView(this).apply {
-            text = labelText; textSize = if (isLarge) 13f else 11f; setTextColor(theme.textColor); gravity = Gravity.CENTER
-            maxLines = 1; setTypeface(typeface, android.graphics.Typeface.BOLD)
-            layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).also { it.gravity = Gravity.CENTER_HORIZONTAL; it.topMargin = dpToPx(6) }
+            text = labelText
+            textSize = if (isLarge) 13f else 11f
+            setTextColor(if (style == MenuStyle.MODERN) theme.labelColor else theme.textColor)
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            if (style == MenuStyle.CYBER) setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+            else setTypeface(typeface, android.graphics.Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
+                .also { it.gravity = Gravity.CENTER_HORIZONTAL; it.topMargin = dpToPx(6) }
         }
+
+        val rippleColor = (theme.accent and 0x00FFFFFF) or (0x40 shl 24)
+        val tileBackground: android.graphics.drawable.Drawable = when (style) {
+            MenuStyle.CLASSIC -> rippleOver(
+                roundedRect(dpToPx(16).toFloat(), theme.tileBg),
+                roundedRect(dpToPx(16).toFloat(), Color.WHITE), rippleColor
+            )
+            MenuStyle.CYBER -> rippleOver(
+                ChamferDrawable(
+                    dpToPx(8).toFloat(), theme.tileBg,
+                    (theme.accent and 0x00FFFFFF) or (0x99 shl 24), dpToPx(1).toFloat()
+                ),
+                ChamferDrawable(dpToPx(8).toFloat(), Color.WHITE), rippleColor
+            )
+            MenuStyle.MODERN -> rippleOver(
+                null, roundedRect(dpToPx(20).toFloat(), Color.WHITE), rippleColor
+            )
+        }
+
         return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; background = tileBg
-            setPadding(margin, margin, margin, margin); addView(icon); addView(label)
-            setOnClickListener { animate().scaleX(0.92f).scaleY(0.92f).setDuration(80).withEndAction { animate().scaleX(1f).scaleY(1f).setDuration(100).start() }.start(); onSlotClick(slot) }
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = tileBackground
+            val m = dpToPx(3)
+            setPadding(m, m, m, m)
+            isClickable = true
+            addView(icon)
+            addView(label)
+            setOnClickListener { onSlotClick(slot) }
         }
     }
 
@@ -811,6 +877,7 @@ class FloatingButtonService : Service() {
         when (action) {
             MenuAction.FAVORITES     -> showFavorites()
             MenuAction.SYSTEM_PANEL  -> { hideMenu(); showSystemPanel() }
+            MenuAction.SYSTEM_MONITOR -> { hideMenu(); toggleSystemMonitor() }
             MenuAction.VOLUME_PANEL  -> { hideMenu(); showVolumePanel() }
             MenuAction.VOLUME_UP     -> { hideMenu(); adjustVolume(AudioManager.ADJUST_RAISE) }
             MenuAction.VOLUME_DOWN   -> { hideMenu(); adjustVolume(AudioManager.ADJUST_LOWER) }
@@ -852,7 +919,7 @@ class FloatingButtonService : Service() {
     private fun showFavorites() {
         if (favoritesOverlayView != null) return
         val panel = buildFavoritesPanel()
-        windowManager.addView(panel, WindowManager.LayoutParams(MATCH_PARENT, MATCH_PARENT, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT))
+        windowManager.addView(panel, WindowManager.LayoutParams(MATCH_PARENT, MATCH_PARENT, overlayWindowType(), WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT))
         favoritesOverlayView = panel
         panel.alpha = 0f; panel.scaleX = 0.85f; panel.scaleY = 0.85f
         panel.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(MENU_SHOW_MS).setInterpolator(DecelerateInterpolator()).start()
@@ -998,7 +1065,7 @@ class FloatingButtonService : Service() {
     private fun showVolumePanel() {
         if (volumePanelView != null) return
         val panel = buildVolumePanelView()
-        windowManager.addView(panel, WindowManager.LayoutParams(MATCH_PARENT, MATCH_PARENT, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT))
+        windowManager.addView(panel, WindowManager.LayoutParams(MATCH_PARENT, MATCH_PARENT, overlayWindowType(), WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT))
         volumePanelView = panel; panel.alpha = 0f; panel.scaleX = 0.9f; panel.scaleY = 0.9f
         panel.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(200).setInterpolator(DecelerateInterpolator()).start()
     }
@@ -1035,12 +1102,43 @@ class FloatingButtonService : Service() {
         return overlay
     }
 
+    // ── System Monitor ────────────────────────────────────────────────────────
+
+    private fun toggleSystemMonitor() {
+        val current = systemMonitorOverlay
+        if (current?.isShowing() == true) {
+            current.dismiss()
+            systemMonitorOverlay = null
+            settings.systemMonitorEnabled = false
+        } else {
+            showSystemMonitor()
+        }
+    }
+
+    private fun showSystemMonitor() {
+        try {
+            val overlay = SystemMonitorOverlay(this, windowManager, settings)
+            overlay.show()
+            systemMonitorOverlay = overlay
+            settings.systemMonitorEnabled = true
+        } catch (error: Exception) {
+            systemMonitorOverlay = null
+            settings.systemMonitorEnabled = false   // jangan ulangi kegagalan tiap restart
+            android.util.Log.e("FloatingButtonService", "Unable to show system monitor", error)
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        systemMonitorOverlay?.let { overlay -> gestureHandler.post { overlay.clampToScreen() } }
+    }
+
     // ── System Panel ──────────────────────────────────────────────────────────
 
     private fun showSystemPanel() {
         if (systemPanelView != null) return
         val panel = buildSystemPanelView()
-        windowManager.addView(panel, WindowManager.LayoutParams(MATCH_PARENT, MATCH_PARENT, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT))
+        windowManager.addView(panel, WindowManager.LayoutParams(MATCH_PARENT, MATCH_PARENT, overlayWindowType(), WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT))
         systemPanelView = panel; panel.alpha = 0f; panel.scaleX = 0.85f; panel.scaleY = 0.85f
         panel.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(200).setInterpolator(DecelerateInterpolator()).start()
     }
@@ -1090,6 +1188,7 @@ class FloatingButtonService : Service() {
     // ── Notification ──────────────────────────────────────────────────────────
 
     private fun createNotificationChannel() {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return
         val channel = NotificationChannel(CHANNEL_ID, getString(R.string.app_name), NotificationManager.IMPORTANCE_LOW)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
@@ -1130,7 +1229,6 @@ class FloatingButtonService : Service() {
         private const val DOUBLE_TAP_MS         = 280L
         private val SINGLE_TAP_TOKEN            = Any()
         private const val HIDE_RESTORE_MS       = 5000L
-        private const val WATCHDOG_INTERVAL_MS  = 30_000L
         private const val RESTART_DELAY_MS      = 1_000L
         private const val RESTART_REQUEST_CODE  = 9001
     }

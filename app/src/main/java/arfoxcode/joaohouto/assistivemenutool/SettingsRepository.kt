@@ -9,6 +9,12 @@ class SettingsRepository(context: Context) {
     val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    // ── App appearance ───────────────────────────────────────────────────────
+
+    var appTheme: String
+        get() = prefs.getString(KEY_APP_THEME, THEME_SYSTEM) ?: THEME_SYSTEM
+        set(value) = prefs.edit().putString(KEY_APP_THEME, value).apply()
+
     // ── Existing settings ────────────────────────────────────────────────────
 
     var opacity: Float
@@ -116,6 +122,50 @@ class SettingsRepository(context: Context) {
         get() = prefs.getString(KEY_ANIMATION_STYLE, ANIM_NONE) ?: ANIM_NONE
         set(value) = prefs.edit().putString(KEY_ANIMATION_STYLE, value).apply()
 
+    // ── System monitor appearance ────────────────────────────────────────────
+
+    var systemMonitorTheme: String
+        get() = prefs.getString(KEY_SYSTEM_MONITOR_THEME, MonitorTheme.CLASSIC.id)
+            ?: MonitorTheme.CLASSIC.id
+        set(value) = prefs.edit()
+            .putString(KEY_SYSTEM_MONITOR_THEME, MonitorTheme.fromId(value).id)
+            .apply()
+
+    var systemMonitorIconSet: String
+        get() = prefs.getString(KEY_SYSTEM_MONITOR_ICON_SET, MonitorIconSet.CLASSIC.id)
+            ?: MonitorIconSet.CLASSIC.id
+        set(value) = prefs.edit()
+            .putString(KEY_SYSTEM_MONITOR_ICON_SET, MonitorIconSet.fromId(value).id)
+            .apply()
+
+    /** null = pakai warna bawaan tema. */
+    var systemMonitorBgColor: Int?
+        get() = if (prefs.contains(KEY_SYSTEM_MONITOR_BG)) prefs.getInt(KEY_SYSTEM_MONITOR_BG, 0) else null
+        set(value) = prefs.edit().apply {
+            if (value == null) remove(KEY_SYSTEM_MONITOR_BG) else putInt(KEY_SYSTEM_MONITOR_BG, value)
+        }.apply()
+
+    var systemMonitorAccentColor: Int?
+        get() = if (prefs.contains(KEY_SYSTEM_MONITOR_ACCENT)) prefs.getInt(KEY_SYSTEM_MONITOR_ACCENT, 0) else null
+        set(value) = prefs.edit().apply {
+            if (value == null) remove(KEY_SYSTEM_MONITOR_ACCENT) else putInt(KEY_SYSTEM_MONITOR_ACCENT, value)
+        }.apply()
+
+    /** Skala ukuran widget monitor (1.0 = bawaan). */
+    var systemMonitorScale: Float
+        get() = clampScale(prefs.getFloat(KEY_SYSTEM_MONITOR_SCALE, 1f))
+        set(value) = prefs.edit().putFloat(KEY_SYSTEM_MONITOR_SCALE, clampScale(value)).apply()
+
+    /** true = tampilan detail, false = ringkas. */
+    var systemMonitorExpanded: Boolean
+        get() = prefs.getBoolean(KEY_SYSTEM_MONITOR_EXPANDED, true)
+        set(value) = prefs.edit().putBoolean(KEY_SYSTEM_MONITOR_EXPANDED, value).apply()
+
+    /** Dipulihkan saat service (re)start. */
+    var systemMonitorEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SYSTEM_MONITOR_ENABLED, false)
+        set(value) = prefs.edit().putBoolean(KEY_SYSTEM_MONITOR_ENABLED, value).apply()
+
     // ── Menu theme ───────────────────────────────────────────────────────────
 
     var menuTheme: String
@@ -125,6 +175,18 @@ class SettingsRepository(context: Context) {
     var menuCustomColor: Int
         get() = prefs.getInt(KEY_MENU_CUSTOM_COLOR, Color.argb(245, 30, 30, 35))
         set(value) = prefs.edit().putInt(KEY_MENU_CUSTOM_COLOR, value).apply()
+
+    /** Gaya menu popup: "classic" | "cyber" | "modern". */
+    var menuStyle: String
+        get() = prefs.getString(KEY_MENU_STYLE, MenuStyle.CLASSIC.id) ?: MenuStyle.CLASSIC.id
+        set(value) = prefs.edit().putString(KEY_MENU_STYLE, MenuStyle.fromId(value).id).apply()
+
+    /** Warna aksen menu; null = bawaan gaya. */
+    var menuAccentColor: Int?
+        get() = if (prefs.contains(KEY_MENU_ACCENT)) prefs.getInt(KEY_MENU_ACCENT, 0) else null
+        set(value) = prefs.edit().apply {
+            if (value == null) remove(KEY_MENU_ACCENT) else putInt(KEY_MENU_ACCENT, value)
+        }.apply()
 
     // ── Gesture settings ─────────────────────────────────────────────────────
 
@@ -181,6 +243,9 @@ class SettingsRepository(context: Context) {
         private const val PREFS_NAME     = "at_settings"
         private const val SLOT_SEPARATOR = "^^^"
 
+        // App appearance
+        const val KEY_APP_THEME = "app_theme"
+
         // Existing keys
         const val KEY_OPACITY        = "opacity"
         const val KEY_BUTTON_SIZE    = "button_size"
@@ -195,7 +260,16 @@ class SettingsRepository(context: Context) {
         const val KEY_FAVORITE_SLOTS    = "favorite_slots"
         const val KEY_LONG_PRESS_ACTION = "long_press_action"
         const val KEY_MENU_THEME        = "menu_theme"
+        const val KEY_SYSTEM_MONITOR_THEME = "system_monitor_theme"
+        const val KEY_SYSTEM_MONITOR_ICON_SET = "system_monitor_icon_set"
+        const val KEY_SYSTEM_MONITOR_BG = "system_monitor_bg_color"
+        const val KEY_SYSTEM_MONITOR_ACCENT = "system_monitor_accent_color"
+        const val KEY_SYSTEM_MONITOR_EXPANDED = "system_monitor_expanded"
+        const val KEY_SYSTEM_MONITOR_ENABLED = "system_monitor_enabled"
+        const val KEY_SYSTEM_MONITOR_SCALE = "system_monitor_scale"
         const val KEY_MENU_CUSTOM_COLOR = "menu_custom_color"
+        const val KEY_MENU_STYLE = "menu_style"
+        const val KEY_MENU_ACCENT = "menu_accent_color"
 
         // New keys — gradient
         const val KEY_GRADIENT_ENABLED = "gradient_enabled"

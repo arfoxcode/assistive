@@ -67,6 +67,15 @@ android {
     buildFeatures {
         compose = true
     }
+    // CI: periksa hanya pemanggilan API yang lebih baru dari minSdk.
+    lint {
+        if (System.getenv("LINT_NEW_API_ONLY") == "true") {
+            checkOnly += "NewApi"
+            textReport = true
+            abortOnError = true
+        }
+    }
+
     dependenciesInfo {
         includeInApk = false
         includeInBundle = false

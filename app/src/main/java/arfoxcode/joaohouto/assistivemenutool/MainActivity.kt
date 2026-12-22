@@ -27,12 +27,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,9 +69,12 @@ class MainActivity : ComponentActivity() {
         settings = SettingsRepository(this)
         enableEdgeToEdge()
         setContent {
-            AssistiveMenuToolTheme {
+            var appTheme by remember { mutableStateOf(settings.appTheme) }
+            AssistiveMenuToolTheme(themeMode = appTheme) {
                 MainScreen(
                     settings                         = settings,
+                    appTheme                         = appTheme,
+                    onThemeChange                    = { appTheme = it; settings.appTheme = it },
                     hasOverlayPermission             = { Settings.canDrawOverlays(this) },
                     hasAccessibilityService          = { isAccessibilityServiceEnabled() },
                     requestOverlayPermission         = {
@@ -84,10 +91,12 @@ class MainActivity : ComponentActivity() {
                                 action = FloatingButtonService.ACTION_STOP
                             })
                         } else {
-                            startForegroundService(Intent(this, FloatingButtonService::class.java))
+                            androidx.core.content.ContextCompat.startForegroundService(
+                                this, Intent(this, FloatingButtonService::class.java)
+                            )
                         }
                     },
-                    getInstalledApps                 = { getInstalledApps() },
+                    getInstalledApps                 = { AppListLoader.load(applicationContext) },
                     isBatteryOptimized               = { isBatteryOptimized() },
                     requestIgnoreBatteryOptimization = { requestIgnoreBatteryOptimization() },
                     isDeviceAdminActive              = { isDeviceAdminActive() },
@@ -130,35 +139,7 @@ class MainActivity : ComponentActivity() {
             Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
         return enabled.contains(packageName, ignoreCase = true)
     }
-
-    private fun getInstalledApps(): List<AppInfo> {
-        val pm = packageManager
-        val launcherIntent = Intent(Intent.ACTION_MAIN).also { it.addCategory(Intent.CATEGORY_LAUNCHER) }
-        val flag = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M)
-            PackageManager.MATCH_ALL else 0
-        return pm.queryIntentActivities(launcherIntent, flag)
-            .mapNotNull { resolveInfo ->
-                val ai  = resolveInfo.activityInfo?.applicationInfo ?: return@mapNotNull null
-                val pkg = ai.packageName
-                if (pkg == packageName) return@mapNotNull null
-                AppInfo(
-                    packageName = pkg,
-                    label       = pm.getApplicationLabel(ai).toString(),
-                    icon        = try {
-                        val d   = pm.getApplicationIcon(pkg)
-                        val w   = d.intrinsicWidth.coerceAtLeast(1)
-                        val h   = d.intrinsicHeight.coerceAtLeast(1)
-                        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                        d.setBounds(0, 0, w, h); d.draw(Canvas(bmp)); bmp
-                    } catch (_: Exception) { null }
-                )
-            }
-            .distinctBy { it.packageName }
-            .sortedBy { it.label.lowercase() }
-    }
 }
-
-data class AppInfo(val packageName: String, val label: String, val icon: Bitmap?)
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Main Screen
@@ -167,13 +148,15 @@ data class AppInfo(val packageName: String, val label: String, val icon: Bitmap?
 @Composable
 private fun MainScreen(
     settings: SettingsRepository,
+    appTheme: String,
+    onThemeChange: (String) -> Unit,
     hasOverlayPermission: () -> Boolean,
     hasAccessibilityService: () -> Boolean,
     requestOverlayPermission: () -> Unit,
     openAccessibilitySettings: () -> Unit,
     isServiceRunning: () -> Boolean,
     toggleService: () -> Unit,
-    getInstalledApps: () -> List<AppInfo>,
+    getInstalledApps: suspend () -> List<AppInfo>,
     isBatteryOptimized: () -> Boolean,
     requestIgnoreBatteryOptimization: () -> Unit,
     isDeviceAdminActive: () -> Boolean,
@@ -185,14 +168,20 @@ private fun MainScreen(
     var batteryOptimized     by remember { mutableStateOf(isBatteryOptimized()) }
     var deviceAdminActive    by remember { mutableStateOf(isDeviceAdminActive()) }
 
-    LaunchedEffect(Unit) {
-        while (true) {
-            overlayGranted       = hasOverlayPermission()
-            accessibilityEnabled = hasAccessibilityService()
-            serviceRunning       = isServiceRunning()
-            batteryOptimized     = isBatteryOptimized()
-            deviceAdminActive    = isDeviceAdminActive()
-            delay(500)
+    // Polling hanya saat layar terlihat (STARTED). Dulu: tiap 500 ms selamanya, termasuk di background.
+    // Izin overlay, aksesibilitas, dan status service berubah di luar aplikasi, jadi tetap perlu polling
+    // ringan; baterai dan device admin hanya berubah lewat dialog sistem, cukup dicek saat kembali.
+    val lifecycle = (LocalContext.current as ComponentActivity).lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            batteryOptimized  = isBatteryOptimized()
+            deviceAdminActive = isDeviceAdminActive()
+            while (true) {
+                overlayGranted       = hasOverlayPermission()
+                accessibilityEnabled = hasAccessibilityService()
+                serviceRunning       = isServiceRunning()
+                delay(1000)
+            }
         }
     }
 
@@ -212,7 +201,13 @@ private fun MainScreen(
             "border"    -> Color(settings.borderColor)
             "gradient2" -> Color(settings.gradientColor2)
             "menuCustom"-> Color(settings.menuCustomColor)
-            else        -> Color.White
+            "menuAccent" -> Color(settings.menuAccentColor
+                ?: defaultMenuAccent(MenuStyle.fromId(settings.menuStyle), isDark = true))
+            "monitorBg" -> Color(settings.systemMonitorBgColor
+                ?: monitorDefaultBackground(MonitorTheme.fromId(settings.systemMonitorTheme)).toArgb())
+            "monitorAccent" -> Color(settings.systemMonitorAccentColor
+                ?: monitorDefaultAccent(MonitorTheme.fromId(settings.systemMonitorTheme)).toArgb())
+            else -> Color.White
         }
         colorPickerTarget = target
     }
@@ -228,6 +223,9 @@ private fun MainScreen(
                     "border"    -> settings.borderColor      = picked.toArgb()
                     "gradient2" -> settings.gradientColor2   = picked.toArgb()
                     "menuCustom"-> settings.menuCustomColor  = picked.toArgb()
+                    "menuAccent" -> settings.menuAccentColor = picked.toArgb()
+                    "monitorBg" -> settings.systemMonitorBgColor = picked.toArgb()
+                    "monitorAccent" -> settings.systemMonitorAccentColor = picked.toArgb()
                 }
                 colorPickerTarget = null
             }
@@ -252,128 +250,158 @@ private fun MainScreen(
         )
     }
 
-    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
-        LazyColumn(
-            modifier            = Modifier.fillMaxSize().padding(padding),
-            contentPadding      = PaddingValues(bottom = 40.dp),
-            verticalArrangement = Arrangement.spacedBy(0.dp)
-        ) {
-            // ── Hero header ────────────────────────────────────────────────
-            item {
-                HeroHeader(
-                    serviceRunning = serviceRunning,
-                    allGranted     = allGranted,
-                    onToggle       = { if (allGranted) toggleService() }
-                )
-            }
+    var selectedDestination by remember { mutableIntStateOf(0) }
 
-            // ── Permissions ────────────────────────────────────────────────
-            item {
-                SectionLabel("Permissions")
-                Column(
-                    modifier            = Modifier.padding(horizontal = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ModernPermissionRow(
-                        label   = stringResource(R.string.permission_overlay),
-                        granted = overlayGranted,
-                        onRequest = requestOverlayPermission
-                    )
-                    ModernPermissionRow(
-                        label   = stringResource(R.string.permission_accessibility),
-                        granted = accessibilityEnabled,
-                        onRequest = { showAccessibilityDisclosure = true }
-                    )
-                    ModernPermissionRow(
-                        label     = stringResource(R.string.permission_battery),
-                        granted   = !batteryOptimized,
-                        isWarning = batteryOptimized,
-                        onRequest = requestIgnoreBatteryOptimization
-                    )
-                    ModernPermissionRow(
-                        label     = stringResource(R.string.permission_device_admin),
-                        granted   = deviceAdminActive,
-                        isWarning = !deviceAdminActive,
-                        onRequest = requestDeviceAdmin,
-                        subtitle  = if (deviceAdminActive)
-                            stringResource(R.string.device_admin_active)
-                        else
-                            stringResource(R.string.device_admin_inactive)
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = {
+            NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surface,
+                tonalElevation = 8.dp
+            ) {
+                val destinations = listOf("Home", "Customize", "Settings")
+                val symbols = listOf("⌂", "✦", "⚙")
+                destinations.forEachIndexed { index, label ->
+                    NavigationBarItem(
+                        selected = selectedDestination == index,
+                        onClick = { selectedDestination = index },
+                        icon = { Text(symbols[index], style = MaterialTheme.typography.titleLarge) },
+                        label = { Text(label) },
+                        alwaysShowLabel = true
                     )
                 }
-                Spacer(Modifier.height(24.dp))
+            }
+        }
+    ) { padding ->
+        // Setiap tujuan navigasi merender halaman sendiri. Konten halaman lain
+        // tidak ikut ditampilkan atau digulir di halaman aktif.
+        when (selectedDestination) {
+            0 -> LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(padding),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp)
+            ) {
+                item {
+                    HeroHeader(
+                        serviceRunning = serviceRunning,
+                        allGranted = allGranted,
+                        onToggle = { if (allGranted) toggleService() }
+                    )
+                }
+                item { SectionLabel("Permissions") }
+                item {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ModernPermissionRow(
+                            label = stringResource(R.string.permission_overlay),
+                            granted = overlayGranted,
+                            onRequest = requestOverlayPermission
+                        )
+                        ModernPermissionRow(
+                            label = stringResource(R.string.permission_accessibility),
+                            granted = accessibilityEnabled,
+                            onRequest = { showAccessibilityDisclosure = true }
+                        )
+                        ModernPermissionRow(
+                            label = stringResource(R.string.permission_battery),
+                            granted = !batteryOptimized,
+                            isWarning = batteryOptimized,
+                            onRequest = requestIgnoreBatteryOptimization
+                        )
+                        ModernPermissionRow(
+                            label = stringResource(R.string.permission_device_admin),
+                            granted = deviceAdminActive,
+                            isWarning = !deviceAdminActive,
+                            onRequest = requestDeviceAdmin,
+                            subtitle = if (deviceAdminActive)
+                                stringResource(R.string.device_admin_active)
+                            else
+                                stringResource(R.string.device_admin_inactive)
+                        )
+                    }
+                    Spacer(Modifier.height(24.dp))
+                }
             }
 
-            // ── Button appearance (shape, solid color, border) ─────────────
-            item {
-                SectionLabel(stringResource(R.string.title_appearance))
-                AppearanceSection(
-                    settings       = settings,
-                    onColorRequest = ::openColorPicker
-                )
-                Spacer(Modifier.height(16.dp))
+            1 -> LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(padding),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp)
+            ) {
+                item {
+                    SectionLabel(stringResource(R.string.title_appearance))
+                    AppearanceSection(settings = settings, onColorRequest = ::openColorPicker)
+                    Spacer(Modifier.height(16.dp))
+                }
+                item {
+                    SectionLabel(stringResource(R.string.title_gradient))
+                    GradientSection(settings = settings, onColorPickRequest = ::openColorPicker)
+                    Spacer(Modifier.height(16.dp))
+                }
+                item {
+                    SectionLabel(stringResource(R.string.title_icon_mode))
+                    IconModeSection(settings = settings)
+                    Spacer(Modifier.height(16.dp))
+                }
+                item {
+                    SectionLabel(stringResource(R.string.title_animation))
+                    AnimationSection(settings = settings)
+                    Spacer(Modifier.height(24.dp))
+                }
+                item {
+                    SectionLabel(stringResource(R.string.title_menu_theme))
+                    MenuThemeSection(settings = settings, onColorRequest = ::openColorPicker)
+                    Spacer(Modifier.height(24.dp))
+                }
+                item {
+                    SectionLabel(stringResource(R.string.title_system_monitor))
+                    MonitorSettingsSection(settings = settings, onColorRequest = ::openColorPicker)
+                    Spacer(Modifier.height(24.dp))
+                }
+                item {
+                    SectionLabel(stringResource(R.string.title_popup_slots))
+                    PopupSlotsSection(settings, getInstalledApps)
+                    Spacer(Modifier.height(24.dp))
+                }
+                item {
+                    SectionLabel(stringResource(R.string.title_favorites))
+                    FavoritesSection(settings, getInstalledApps)
+                    Spacer(Modifier.height(24.dp))
+                }
             }
 
-            // ── Gradient ───────────────────────────────────────────────────
-            item {
-                SectionLabel(stringResource(R.string.title_gradient))
-                GradientSection(
-                    settings          = settings,
-                    onColorPickRequest = ::openColorPicker
-                )
-                Spacer(Modifier.height(16.dp))
+            else -> LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(padding),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp)
+            ) {
+                item { ThemeModeCard(appTheme = appTheme, onThemeChange = onThemeChange) }
+                item {
+                    SectionLabel(stringResource(R.string.title_settings))
+                    SizeOpacitySection(settings)
+                    Spacer(Modifier.height(24.dp))
+                }
+                item {
+                    SectionLabel(stringResource(R.string.title_gestures))
+                    GesturesSection(settings)
+                    Spacer(Modifier.height(24.dp))
+                }
             }
+        }
+    }
+}
 
-            // ── Icon mode (Dot / Preset / Custom) ──────────────────────────
-            item {
-                SectionLabel(stringResource(R.string.title_icon_mode))
-                IconModeSection(settings = settings)
-                Spacer(Modifier.height(16.dp))
-            }
 
-            // ── Idle animation ─────────────────────────────────────────────
-            item {
-                SectionLabel(stringResource(R.string.title_animation))
-                AnimationSection(settings = settings)
-                Spacer(Modifier.height(24.dp))
-            }
-
-            // ── Menu theme ─────────────────────────────────────────────────
-            item {
-                SectionLabel(stringResource(R.string.title_menu_theme))
-                MenuThemeSection(
-                    settings       = settings,
-                    onColorRequest = ::openColorPicker
-                )
-                Spacer(Modifier.height(24.dp))
-            }
-
-            // ── Button size & opacity ──────────────────────────────────────
-            item {
-                SectionLabel(stringResource(R.string.title_settings))
-                SizeOpacitySection(settings)
-                Spacer(Modifier.height(24.dp))
-            }
-
-            // ── Gestures ───────────────────────────────────────────────────
-            item {
-                SectionLabel(stringResource(R.string.title_gestures))
-                GesturesSection(settings)
-                Spacer(Modifier.height(24.dp))
-            }
-
-            // ── Popup slots ────────────────────────────────────────────────
-            item {
-                SectionLabel(stringResource(R.string.title_popup_slots))
-                PopupSlotsSection(settings, getInstalledApps)
-                Spacer(Modifier.height(24.dp))
-            }
-
-            // ── Favorites ──────────────────────────────────────────────────
-            item {
-                SectionLabel(stringResource(R.string.title_favorites))
-                FavoritesSection(settings, getInstalledApps)
-                Spacer(Modifier.height(24.dp))
+@Composable
+private fun ThemeModeCard(appTheme: String, onThemeChange: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
+        Text("APPEARANCE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+        Spacer(Modifier.height(8.dp))
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            listOf("system" to "System", "light" to "Daylight", "dark" to "Midnight").forEachIndexed { index, pair ->
+                SegmentedButton(selected = appTheme == pair.first, onClick = { onThemeChange(pair.first) }, shape = SegmentedButtonDefaults.itemShape(index, 3)) { Text(pair.second, style = MaterialTheme.typography.labelMedium) }
             }
         }
     }
@@ -578,9 +606,50 @@ private fun MenuThemeSection(settings: SettingsRepository, onColorRequest: (Stri
 
     LaunchedEffect(settings.menuCustomColor) { customColor = Color(settings.menuCustomColor) }
 
+    var style  by remember { mutableStateOf(MenuStyle.fromId(settings.menuStyle)) }
+    var accent by remember { mutableStateOf(settings.menuAccentColor) }
+    DisposableEffect(settings) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == SettingsRepository.KEY_MENU_ACCENT) accent = settings.menuAccentColor
+        }
+        settings.prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { settings.prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    val styleLabels = listOf(
+        MenuStyle.CLASSIC to stringResource(R.string.monitor_style_classic),
+        MenuStyle.CYBER   to stringResource(R.string.monitor_style_cyber),
+        MenuStyle.MODERN  to stringResource(R.string.monitor_style_modern)
+    )
+
     ModernCard {
-        MenuThemePreview(theme = theme, customColor = customColor)
+        MenuThemePreview(theme = theme, customColor = customColor, style = style, accent = accent)
         Spacer(Modifier.height(20.dp))
+        ModernDivider()
+        Spacer(Modifier.height(16.dp))
+
+        SettingRow(stringResource(R.string.label_menu_style)) {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                styleLabels.forEachIndexed { i, (value, label) ->
+                    SegmentedButton(
+                        shape    = SegmentedButtonDefaults.itemShape(i, styleLabels.size),
+                        onClick  = { style = value; settings.menuStyle = value.id },
+                        selected = style == value
+                    ) { Text(label, style = MaterialTheme.typography.labelMedium) }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        ColorChip(
+            label = stringResource(R.string.label_menu_accent),
+            color = Color(accent ?: defaultMenuAccent(style, isDark = true))
+        ) { onColorRequest("menuAccent") }
+        if (accent != null) {
+            OutlinedButton(
+                onClick = { settings.menuAccentColor = null },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(stringResource(R.string.action_reset_colors)) }
+        }
+        Spacer(Modifier.height(12.dp))
         ModernDivider()
         Spacer(Modifier.height(16.dp))
 
@@ -627,25 +696,57 @@ private fun MenuThemeSection(settings: SettingsRepository, onColorRequest: (Stri
 }
 
 @Composable
-private fun MenuThemePreview(theme: String, customColor: Color) {
+private fun MenuThemePreview(theme: String, customColor: Color, style: MenuStyle, accent: Int?) {
     val isDarkTheme = androidx.compose.foundation.isSystemInDarkTheme()
-    val panelColor = when (theme) {
-        SettingsRepository.THEME_DARK   -> Color(0xFF16161A)
-        SettingsRepository.THEME_LIGHT  -> Color(0xFFF2F2F7)
-        SettingsRepository.THEME_CUSTOM -> customColor
-        else -> if (isDarkTheme) Color(0xFF16161A) else Color(0xFFF2F2F7)
+    val custom = theme == SettingsRepository.THEME_CUSTOM
+    val isDark = when {
+        custom -> !isLightColor(customColor.toArgb())
+        style == MenuStyle.CYBER -> true
+        theme == SettingsRepository.THEME_DARK -> true
+        theme == SettingsRepository.THEME_LIGHT -> false
+        else -> isDarkTheme
     }
-    val isDark = theme != SettingsRepository.THEME_LIGHT
-    val tileColor = if (isDark) Color.White.copy(alpha = 0.1f) else Color.Black.copy(alpha = 0.06f)
+    val panelColor = when {
+        custom -> customColor
+        style == MenuStyle.CYBER -> Color(0xFF080D12)
+        isDark -> Color(0xFF16161A)
+        else -> Color(0xFFF2F2F7)
+    }
+    val accentColor = Color(accent ?: defaultMenuAccent(style, isDark))
+    val tileColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.06f)
+
+    val panelShape = when (style) {
+        MenuStyle.CLASSIC -> RoundedCornerShape(20.dp)
+        MenuStyle.CYBER   -> CutCornerShape(topStart = 14.dp, bottomEnd = 14.dp)
+        MenuStyle.MODERN  -> RoundedCornerShape(26.dp)
+    }
+    val tileShape = when (style) {
+        MenuStyle.CLASSIC -> RoundedCornerShape(14.dp)
+        MenuStyle.CYBER   -> CutCornerShape(topStart = 8.dp, bottomEnd = 8.dp)
+        MenuStyle.MODERN  -> RoundedCornerShape(18.dp)
+    }
 
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Box(Modifier.width(200.dp).clip(RoundedCornerShape(20.dp)).background(panelColor).padding(12.dp)) {
+        Box(
+            Modifier.width(200.dp).clip(panelShape).background(panelColor)
+                .then(if (style == MenuStyle.CYBER) Modifier.border(1.dp, accentColor, panelShape) else Modifier)
+                .padding(12.dp)
+        ) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 repeat(2) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         repeat(3) {
-                            Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(tileColor), contentAlignment = Alignment.Center) {
-                                Box(Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).background(tileColor.copy(alpha = if (isDark) 0.4f else 0.15f)))
+                            Box(
+                                Modifier.size(48.dp).clip(tileShape)
+                                    .then(if (style == MenuStyle.MODERN) Modifier else Modifier.background(tileColor))
+                                    .then(if (style == MenuStyle.CYBER) Modifier.border(1.dp, accentColor.copy(alpha = 0.6f), tileShape) else Modifier),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                when (style) {
+                                    MenuStyle.MODERN -> Box(Modifier.size(26.dp).clip(CircleShape).background(accentColor.copy(alpha = 0.22f)))
+                                    MenuStyle.CYBER  -> Box(Modifier.size(14.dp).border(2.dp, accentColor))
+                                    MenuStyle.CLASSIC -> Box(Modifier.size(16.dp).clip(RoundedCornerShape(5.dp)).background(accentColor))
+                                }
                             }
                         }
                     }
@@ -750,7 +851,7 @@ private fun GestureRow(icon: Int, gesture: String, action: String, locked: Boole
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
-private fun PopupSlotsSection(settings: SettingsRepository, getInstalledApps: () -> List<AppInfo>) {
+private fun PopupSlotsSection(settings: SettingsRepository, getInstalledApps: suspend () -> List<AppInfo>) {
     var slots            by remember { mutableStateOf(settings.popupSlots) }
     var editingSlot      by remember { mutableStateOf<Int?>(null) }
     var showAppPicker    by remember { mutableStateOf(false) }
@@ -834,7 +935,7 @@ private fun PopupSlotCard(slot: PopupSlot, modifier: Modifier = Modifier, onTap:
 }
 
 @Composable
-private fun FavoritesSection(settings: SettingsRepository, getInstalledApps: () -> List<AppInfo>) {
+private fun FavoritesSection(settings: SettingsRepository, getInstalledApps: suspend () -> List<AppInfo>) {
     var slots           by remember { mutableStateOf(settings.favoriteSlots) }
     var editingSlot     by remember { mutableStateOf<Int?>(null) }
     var showAppPicker   by remember { mutableStateOf(false) }
@@ -903,7 +1004,7 @@ private fun AppPickerDialog(apps: List<AppInfo>, onDismiss: () -> Unit, onPick: 
                 else androidx.compose.foundation.lazy.LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     items(filtered, key = { it.packageName }) { app ->
                         Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onPick(app) }.padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (app.icon != null) Image(bitmap = app.icon.asImageBitmap(), contentDescription = null, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)))
+                            if (app.icon != null) Image(bitmap = app.icon, contentDescription = null, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)))
                             else Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) { Text(app.label.firstOrNull()?.uppercase() ?: "?", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onPrimaryContainer) }
                             Spacer(Modifier.width(12.dp))
                             Column { Text(app.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium); Text(app.packageName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -917,14 +1018,7 @@ private fun AppPickerDialog(apps: List<AppInfo>, onDismiss: () -> Unit, onPick: 
 
 @Composable
 private fun ActionPickerDialog(onDismiss: () -> Unit, onPick: (MenuAction) -> Unit) {
-    val categories = listOf(
-        "Navigation" to listOf(MenuAction.HOME, MenuAction.BACK, MenuAction.RECENTS, MenuAction.LOCK, MenuAction.SCREENSHOT),
-        "Volume"     to listOf(MenuAction.VOLUME_UP, MenuAction.VOLUME_DOWN, MenuAction.VOLUME_PANEL),
-        "Sound & Mode" to listOf(MenuAction.SILENT_MODE, MenuAction.VIBRATE_MODE),
-        "Connectivity" to listOf(MenuAction.WIFI, MenuAction.CELLULAR, MenuAction.BLUETOOTH, MenuAction.AIRPLANE_MODE),
-        "Tools"      to listOf(MenuAction.FLASHLIGHT, MenuAction.NOTIFICATIONS, MenuAction.QUICK_SETTINGS, MenuAction.SYSTEM_PANEL),
-        "App"        to listOf(MenuAction.FAVORITES, MenuAction.OPEN_APP, MenuAction.HIDE_BUTTON)
-    )
+    val categories = actionCategories
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
             Column(modifier = Modifier.padding(20.dp).heightIn(max = 560.dp)) {
@@ -1019,24 +1113,24 @@ private fun SliderRow(label: String, value: Float, range: ClosedFloatingPointRan
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
-private fun ModernCard(content: @Composable ColumnScope.() -> Unit) {
+internal fun ModernCard(content: @Composable ColumnScope.() -> Unit) {
     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
         Column(modifier = Modifier.padding(20.dp), content = content)
     }
 }
 
 @Composable
-private fun ModernDivider(modifier: Modifier = Modifier) {
+internal fun ModernDivider(modifier: Modifier = Modifier) {
     HorizontalDivider(modifier = modifier, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 }
 
 @Composable
-private fun SettingRow(label: String, content: @Composable () -> Unit) {
+internal fun SettingRow(label: String, content: @Composable () -> Unit) {
     Column { Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.height(6.dp)); content() }
 }
 
 @Composable
-private fun ColorChip(label: String, color: Color, onClick: () -> Unit) {
+internal fun ColorChip(label: String, color: Color, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
