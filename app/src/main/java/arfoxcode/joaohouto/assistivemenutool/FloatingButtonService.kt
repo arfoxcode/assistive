@@ -244,7 +244,14 @@ class FloatingButtonService : Service() {
             elevation = dpToPx(6).toFloat()
         }
 
-        if (settings.iconMode == SettingsRepository.ICON_MODE_CUSTOM) {
+        // Decode dulu: jika file hilang atau rusak, jatuh ke tampilan bawaan (titik),
+        // bukan tombol transparan yang tidak terlihat.
+        val customBitmap = if (settings.iconMode == SettingsRepository.ICON_MODE_CUSTOM) {
+            settings.iconCustomPath.takeIf { it.isNotEmpty() }
+                ?.let { runCatching { decodeSampledBitmap(it, sizePx) }.getOrNull() }
+        } else null
+
+        if (customBitmap != null) {
             // Custom image is the complete floating button surface. No inner
             // background, icon padding, tint, or decorative layer is applied.
             val clipShape = GradientDrawable().apply {
@@ -254,15 +261,7 @@ class FloatingButtonService : Service() {
                 if (this.shape == GradientDrawable.RECTANGLE) setCornerRadius(cornerRadius)
             }
             val imageView = ImageView(this).apply {
-                val path = settings.iconCustomPath
-                if (path.isNotEmpty()) {
-                    try {
-                        val bitmap = decodeSampledBitmap(path, sizePx)
-                        if (bitmap != null) setImageBitmap(bitmap)
-                    } catch (_: Exception) {
-                        setImageDrawable(null)
-                    }
-                }
+                setImageBitmap(customBitmap)
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 background = clipShape
                 clipToOutline = true
