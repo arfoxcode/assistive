@@ -12,13 +12,10 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
@@ -38,7 +35,8 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 class SystemMonitorOverlay(
     context: Context,
     private val windowManager: WindowManager,
-    private val settings: SettingsRepository
+    private val settings: SettingsRepository,
+    private val onClose: () -> Unit
 ) {
     private val appContext = context.applicationContext
     private val handler = Handler(Looper.getMainLooper())
@@ -57,12 +55,7 @@ class SystemMonitorOverlay(
         setViewTreeSavedStateRegistryOwner(owner)
         setContent {
             MonitorScale(scale) {
-                SystemMonitorCard(
-                    stats = stats,
-                    style = style,
-                    expanded = expanded,
-                    modifier = Modifier.widthIn(min = 120.dp, max = 260.dp)
-                )
+                MonitorWindow(stats = stats, style = style, expanded = expanded)
             }
         }
     }
@@ -85,6 +78,10 @@ class SystemMonitorOverlay(
     private var startX = 0
     private var startY = 0
     private var isDragging = false
+    private var zone = TouchZone.BODY
+    private var startScale = 1f
+    private var startWidth = 0
+    private var startHeight = 0
     private var isScreenOn = true
     private var isAttached = false
 
@@ -252,35 +249,45 @@ class SystemMonitorOverlay(
                 downRawY = event.rawY
                 startX = layoutParams.x
                 startY = layoutParams.y
+                startScale = scale
+                startWidth = view.width
+                startHeight = view.height
+                zone = touchZone(event.x, event.y, view.width, view.height, dp(CONTROL_ZONE_DP), expanded)
                 isDragging = false
             }
             MotionEvent.ACTION_MOVE -> {
-                val dx = (event.rawX - downRawX).toInt()
-                val dy = (event.rawY - downRawY).toInt()
+                val dx = event.rawX - downRawX
+                val dy = event.rawY - downRawY
                 if (!isDragging && (kotlin.math.abs(dx) > TOUCH_SLOP || kotlin.math.abs(dy) > TOUCH_SLOP)) {
                     isDragging = true
                 }
-                if (isDragging && isAttached) {
-                    layoutParams.x = startX + dx
-                    layoutParams.y = startY + dy
+                if (!isDragging || !isAttached) return true
+                if (zone == TouchZone.RESIZE) {
+                    scale = scaleFromDrag(startScale, dx, dy, startWidth, startHeight)
+                } else {
+                    layoutParams.x = startX + dx.toInt()
+                    layoutParams.y = startY + dy.toInt()
                     try {
                         windowManager.updateViewLayout(view, layoutParams)
                     } catch (_: Exception) {
                     }
                 }
             }
-            MotionEvent.ACTION_UP -> {
-                if (isDragging) {
-                    clampToScreen()
-                    savePosition()
-                } else {
-                    // Ketuk: ganti ringkas <-> detail (listener prefs memperbarui state).
-                    settings.systemMonitorExpanded = !expanded
-                }
+            MotionEvent.ACTION_UP -> when {
+                isDragging -> finishDrag()
+                // post: jangan melepas view saat ia masih memproses sentuhan ini.
+                zone == TouchZone.CLOSE -> handler.post { onClose() }
+                zone == TouchZone.BODY -> settings.systemMonitorExpanded = !expanded
             }
-            MotionEvent.ACTION_CANCEL -> if (isDragging) savePosition()
+            MotionEvent.ACTION_CANCEL -> if (isDragging) finishDrag()
         }
         return true
+    }
+
+    private fun finishDrag() {
+        if (zone == TouchZone.RESIZE) settings.systemMonitorScale = scale   // simpan sekali
+        clampToScreen()
+        savePosition()
     }
 
     private fun savePosition() {
@@ -314,6 +321,7 @@ class SystemMonitorOverlay(
     companion object {
         private const val UPDATE_INTERVAL_MS = 2_000L
         private const val TOUCH_SLOP = 8
+        private const val CONTROL_ZONE_DP = 36
         private const val KEY_MONITOR_X = "system_monitor_x"
         private const val KEY_MONITOR_Y = "system_monitor_y"
 

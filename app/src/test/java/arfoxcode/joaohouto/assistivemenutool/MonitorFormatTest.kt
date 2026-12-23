@@ -49,4 +49,25 @@ class MonitorFormatTest {
         assertEquals(1.2f, clampScale(1.2f), 0f)
         assertEquals(1f, clampScale(Float.NaN), 0f)
     }
+
+    @Test fun usageInGigabytes() {
+        assertEquals("3.0 / 6.0 GB", formatUsage(3 * BYTES_PER_GB_RAM, 6 * BYTES_PER_GB_RAM, BYTES_PER_GB_RAM, us))
+        assertEquals("64 / 128 GB", formatUsage(64_000_000_000, 128_000_000_000, BYTES_PER_GB_STORAGE, us))
+        assertEquals("--", formatUsage(1, 0, BYTES_PER_GB_RAM, us))
+    }
+
+    @Test fun cornersAreControls() {
+        assertEquals(TouchZone.CLOSE, touchZone(190f, 5f, 200, 100, 32, true))
+        assertEquals(TouchZone.RESIZE, touchZone(190f, 95f, 200, 100, 32, true))
+        assertEquals(TouchZone.BODY, touchZone(50f, 5f, 200, 100, 32, true))
+        assertEquals(TouchZone.BODY, touchZone(190f, 50f, 200, 100, 32, true))
+        assertEquals(TouchZone.BODY, touchZone(190f, 5f, 200, 100, 32, false))
+    }
+
+    @Test fun dragResizes() {
+        assertEquals(1f, scaleFromDrag(1f, 0f, 0f, 200, 100), 0.001f)
+        assertEquals(1.2f, scaleFromDrag(1f, 40f, 20f, 200, 100), 0.001f)
+        assertEquals(MONITOR_SCALE_MIN, scaleFromDrag(1f, -500f, -500f, 200, 100), 0f)
+        assertEquals(1f, scaleFromDrag(1f, 40f, 40f, 0, 0), 0f)
+    }
 }

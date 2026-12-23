@@ -253,8 +253,8 @@ private fun ClassicMonitor(
         modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        ClassicRow(style, MonitorIconKind.STORAGE, stringResource(R.string.monitor_storage), pct(storage), colors)
-        ClassicRow(style, MonitorIconKind.RAM, stringResource(R.string.monitor_ram), pct(ram), colors)
+        ClassicRow(style, MonitorIconKind.STORAGE, stringResource(R.string.monitor_storage), storageText(stats), pct(storage), colors)
+        ClassicRow(style, MonitorIconKind.RAM, stringResource(R.string.monitor_ram), ramText(stats), pct(ram), colors)
         Row(verticalAlignment = Alignment.CenterVertically) {
             MonitorIcon(style, MonitorIconKind.NETWORK, colors.accent)
             Spacer(Modifier.size(9.dp))
@@ -268,11 +268,15 @@ private fun ClassicMonitor(
 }
 
 @Composable
-private fun ClassicRow(style: MonitorStyle, kind: MonitorIconKind, label: String, value: String, colors: MonitorPalette) {
+private fun ClassicRow(style: MonitorStyle, kind: MonitorIconKind, label: String, detail: String, value: String, colors: MonitorPalette) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         MonitorIcon(style, kind, colors.accent)
         Spacer(Modifier.size(9.dp))
-        Text(label, color = colors.muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(label, color = colors.muted, fontSize = 12.sp)
+            Text(detail, color = colors.muted, fontSize = 10.sp)
+        }
+        Spacer(Modifier.size(10.dp))
         Text(value, color = colors.foreground, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }
@@ -286,7 +290,9 @@ private fun CyberMonitor(
     Column(modifier = Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Text("[ SYS / MONITOR ]", color = colors.accent, fontFamily = FontFamily.Monospace, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         CyberBar(style, MonitorIconKind.STORAGE, "STO", storage, colors.accent, colors)
+        CyberDetail(storageText(stats), colors)
         CyberBar(style, MonitorIconKind.RAM, "RAM", ram, colors.secondary, colors)
+        CyberDetail(ramText(stats), colors)
         Row(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
@@ -342,16 +348,16 @@ private fun ModernMonitor(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ModernRing(style, MonitorIconKind.STORAGE, "STO", storage, colors.accent, colors)
-            ModernRing(style, MonitorIconKind.RAM, "RAM", ram, colors.secondary, colors)
+            ModernRing(style, MonitorIconKind.STORAGE, "STO", storageText(stats), storage, colors.accent, colors)
+            ModernRing(style, MonitorIconKind.RAM, "RAM", ramText(stats), ram, colors.secondary, colors)
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 MonitorIcon(style, MonitorIconKind.NETWORK, colors.accent, 22.dp)
-                Text(formatRate(stats.rxPerSec), color = colors.foreground, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text(networkLabel(stats.network), color = colors.foreground, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 Text("NET", color = colors.muted, fontSize = 9.sp)
             }
         }
         Text(
-            "${networkLabel(stats.network)}  ↓ ${formatRate(stats.rxPerSec)}  ↑ ${formatRate(stats.txPerSec)}",
+            "↓ ${formatRate(stats.rxPerSec)}  ↑ ${formatRate(stats.txPerSec)}",
             color = colors.muted,
             fontSize = 10.sp,
             modifier = Modifier.align(Alignment.CenterHorizontally)
@@ -361,7 +367,7 @@ private fun ModernMonitor(
 
 @Composable
 private fun ModernRing(
-    style: MonitorStyle, kind: MonitorIconKind, label: String, value: Int?, accent: Color, colors: MonitorPalette
+    style: MonitorStyle, kind: MonitorIconKind, label: String, detail: String, value: Int?, accent: Color, colors: MonitorPalette
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.size(48.dp)) {
@@ -384,7 +390,19 @@ private fun ModernRing(
             MonitorIcon(style, kind, colors.muted, 10.dp)
             Text(label, color = colors.muted, fontSize = 9.sp, fontWeight = FontWeight.Medium)
         }
+        Text(detail, color = colors.muted, fontSize = 9.sp)
     }
+}
+
+private fun storageText(stats: SystemStats) =
+    formatUsage(stats.storageUsed, stats.storageTotal, BYTES_PER_GB_STORAGE)
+
+private fun ramText(stats: SystemStats) =
+    formatUsage(stats.ramUsed, stats.ramTotal, BYTES_PER_GB_RAM)
+
+@Composable
+private fun CyberDetail(text: String, colors: MonitorPalette) {
+    Text(text, color = colors.muted, fontFamily = FontFamily.Monospace, fontSize = 9.sp)
 }
 
 // ── Teks jaringan ───────────────────────────────────────────────────────────

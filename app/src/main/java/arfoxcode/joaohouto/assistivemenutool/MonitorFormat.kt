@@ -42,3 +42,35 @@ internal const val MONITOR_SCALE_MAX = 1.5f
 /** Jaga skala widget dalam rentang yang masih terbaca; nilai rusak kembali ke 1. */
 internal fun clampScale(value: Float): Float =
     if (value.isNaN()) 1f else value.coerceIn(MONITOR_SCALE_MIN, MONITOR_SCALE_MAX)
+
+internal const val BYTES_PER_GB_STORAGE = 1_000_000_000L   // Settings Android: penyimpanan desimal
+internal const val BYTES_PER_GB_RAM = 1_073_741_824L       // RAM biner
+
+/** "3.2 / 6.0 GB"; "--" jika total tidak diketahui. */
+internal fun formatUsage(used: Long, total: Long, bytesPerGb: Long, locale: Locale = Locale.getDefault()): String {
+    if (total <= 0L) return "--"
+    fun gb(bytes: Long): String {
+        val value = bytes.coerceAtLeast(0L).toDouble() / bytesPerGb
+        return String.format(locale, if (value >= 10.0) "%.0f" else "%.1f", value)
+    }
+    return "${gb(used)} / ${gb(total)} GB"
+}
+
+internal enum class TouchZone { CLOSE, RESIZE, BODY }
+
+/** Zona sentuh widget: pojok kanan atas = tutup, pojok kanan bawah = ubah ukuran. */
+internal fun touchZone(x: Float, y: Float, width: Int, height: Int, zonePx: Int, controlsVisible: Boolean): TouchZone {
+    if (!controlsVisible || x < width - zonePx) return TouchZone.BODY
+    return when {
+        y <= zonePx -> TouchZone.CLOSE
+        y >= height - zonePx -> TouchZone.RESIZE
+        else -> TouchZone.BODY
+    }
+}
+
+/** Skala baru saat pojok ditarik; sebanding dengan perubahan ukuran window. */
+internal fun scaleFromDrag(startScale: Float, dx: Float, dy: Float, startWidth: Int, startHeight: Int): Float {
+    val size = startWidth + startHeight
+    if (size <= 0) return clampScale(startScale)
+    return clampScale(startScale * (1f + (dx + dy) / size))
+}

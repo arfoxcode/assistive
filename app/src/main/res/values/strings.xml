@@ -202,11 +202,18 @@
     <string name="anim_breathing">Breathing</string>
     <string name="anim_bounce">Bounce</string>
     <string name="anim_glow">Glow</string>
+    <string name="anim_rotate">Rotasi</string>
+    <string name="anim_rotation_direction">Arah putaran</string>
+    <string name="anim_rotate_right">Ke kanan</string>
+    <string name="anim_rotate_left">Ke kiri</string>
+    <string name="anim_rotation_speed">Kecepatan putaran</string>
+    <string name="anim_rotation_speed_desc">1 = sangat lambat • 10 = sangat cepat</string>
     <string name="anim_none_desc">Tombol diam tanpa efek</string>
     <string name="anim_pulse_desc">Mengembang dan mengecil pelan</string>
     <string name="anim_breathing_desc">Transparansi naik turun seperti napas</string>
     <string name="anim_bounce_desc">Memantul ke atas dan bawah</string>
     <string name="anim_glow_desc">Shadow berkedip seperti cahaya</string>
+    <string name="anim_rotate_desc">Ikon berputar terus saat idle</string>
     <string name="anim_battery_note">Animasi aktif mengonsumsi sedikit baterai ekstra</string>
 
     <!-- ═══════════════════════════════════════════════════════════════════ -->
