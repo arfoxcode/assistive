@@ -236,10 +236,18 @@ class SettingsRepository(context: Context) {
     // ── Helpers ──────────────────────────────────────────────────────────────
 
     private fun defaultPopupSlots(): List<PopupSlot> {
-        val defaults = listOf(MenuAction.HOME, MenuAction.BACK, MenuAction.RECENTS, MenuAction.LOCK)
-        return List(9) { i ->
-            if (i < defaults.size) PopupSlot.fromAction(defaults[i], i)
-            else PopupSlot.empty(i)
+        // Four aksi utama ditempatkan pada empat arah: atas, kiri, kanan, bawah.
+        // Grid 3×3 memakai indeks 0-based, sehingga posisi 2, 4, 6, 8
+        // pada tampilan bernomor 1-based adalah indeks 1, 3, 5, 7.
+        val defaults = mapOf(
+            1 to MenuAction.HOME,
+            3 to MenuAction.BACK,
+            5 to MenuAction.RECENTS,
+            7 to MenuAction.LOCK
+        )
+        return List(9) { index ->
+            defaults[index]?.let { PopupSlot.fromAction(it, index) }
+                ?: PopupSlot.empty(index)
         }
     }
 
