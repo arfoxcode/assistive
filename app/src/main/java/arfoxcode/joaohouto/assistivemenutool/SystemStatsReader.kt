@@ -23,7 +23,8 @@ data class SystemStats(
     val ramTotal: Long,
     val network: NetworkType,
     val rxPerSec: Long,
-    val txPerSec: Long
+    val txPerSec: Long,
+    val batteryTempC: Float? = null   // null = tidak tersedia
 )
 
 /**
@@ -35,6 +36,16 @@ data class SystemStats(
 class SystemStatsReader(context: Context) {
 
     private val appContext = context.applicationContext
+
+    /** Broadcast "sticky": receiver null langsung mengembalikan nilai terakhir, tanpa izin. */
+    private fun readBatteryTemperature(): Float? = try {
+        val intent = appContext.registerReceiver(
+            null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)
+        )
+        batteryCelsius(intent?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0)
+    } catch (_: Exception) {
+        null
+    }
 
     private var previousRxBytes: Long = TrafficStats.UNSUPPORTED.toLong()
     private var previousTxBytes: Long = TrafficStats.UNSUPPORTED.toLong()
@@ -64,7 +75,8 @@ class SystemStatsReader(context: Context) {
             ramTotal = memory.second,
             network = readNetworkType(),
             rxPerSec = rxSpeed,
-            txPerSec = txSpeed
+            txPerSec = txSpeed,
+            batteryTempC = readBatteryTemperature()
         )
     }
 

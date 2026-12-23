@@ -257,6 +257,7 @@ private fun ClassicMonitor(
     ) {
         ClassicRow(style, MonitorIconKind.STORAGE, stringResource(R.string.monitor_storage), storageText(stats), pct(storage), colors)
         ClassicRow(style, MonitorIconKind.RAM, stringResource(R.string.monitor_ram), ramText(stats), pct(ram), colors)
+        TemperatureLine(stringResource(R.string.monitor_battery_temp), stats.batteryTempC, colors, FontFamily.Default)
         Row(verticalAlignment = Alignment.CenterVertically) {
             MonitorIcon(style, MonitorIconKind.NETWORK, colors.accent)
             Spacer(Modifier.size(9.dp))
@@ -295,6 +296,7 @@ private fun CyberMonitor(
         CyberDetail(storageText(stats), colors)
         CyberBar(style, MonitorIconKind.RAM, "RAM", ram, colors.secondary, colors)
         CyberDetail(ramText(stats), colors)
+        TemperatureLine("TMP BAT", stats.batteryTempC, colors, FontFamily.Monospace)
         Row(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
@@ -358,6 +360,7 @@ private fun ModernMonitor(
                 Text("NET", color = colors.muted, fontSize = 9.sp)
             }
         }
+        TemperatureLine(stringResource(R.string.monitor_battery_temp), stats.batteryTempC, colors, FontFamily.Default)
         Text(
             "↓ ${formatRate(stats.rxPerSec)}  ↑ ${formatRate(stats.txPerSec)}",
             color = colors.muted,
@@ -405,6 +408,19 @@ private fun ramText(stats: SystemStats) =
 @Composable
 private fun CyberDetail(text: String, colors: MonitorPalette) {
     Text(text, color = colors.muted, fontFamily = FontFamily.Monospace, fontSize = 9.sp)
+}
+
+@Composable
+private fun TemperatureLine(label: String, celsius: Float?, colors: MonitorPalette, font: FontFamily) {
+    val hot = celsius != null && celsius >= BATTERY_HOT_C
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, color = colors.muted, fontFamily = font, fontSize = 11.sp)
+        Text(
+            formatTemperature(celsius),
+            color = if (hot) Color(0xFFFF6B57) else colors.foreground,
+            fontFamily = font, fontSize = 11.sp, fontWeight = FontWeight.SemiBold
+        )
+    }
 }
 
 // ── Teks jaringan ───────────────────────────────────────────────────────────

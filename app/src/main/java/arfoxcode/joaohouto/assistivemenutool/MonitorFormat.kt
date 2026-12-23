@@ -86,3 +86,12 @@ internal fun shouldDock(startScale: Float, dx: Float, dy: Float, startWidth: Int
     val size = startWidth + startHeight
     return size > 0 && startScale * (1f + (dx + dy) / size) < MONITOR_SCALE_MIN - 0.15f
 }
+
+internal const val BATTERY_HOT_C = 42f
+
+/** Android melaporkan suhu dalam persepuluh derajat; 0 atau nilai tak wajar = tidak tersedia. */
+internal fun batteryCelsius(tenths: Int): Float? =
+    if (tenths == 0 || tenths < -400 || tenths > 1000) null else tenths / 10f
+
+internal fun formatTemperature(celsius: Float?, locale: Locale = Locale.getDefault()): String =
+    if (celsius == null) "--" else String.format(locale, "%.1f \u00B0C", celsius)

@@ -252,4 +252,5 @@
     <string name="notification_hide_button">Hide floating button</string>
     <string name="notification_show_button">Show floating button</string>
     <string name="action_back_short">Back</string>
+    <string name="monitor_battery_temp">Battery temp</string>
 </resources>
