@@ -9,6 +9,12 @@ class SettingsRepository(context: Context) {
     val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    // ── App appearance ───────────────────────────────────────────────────────
+
+    var appTheme: String
+        get() = prefs.getString(KEY_APP_THEME, THEME_SYSTEM) ?: THEME_SYSTEM
+        set(value) = prefs.edit().putString(KEY_APP_THEME, value).apply()
+
     // ── Existing settings ────────────────────────────────────────────────────
 
     var opacity: Float
@@ -219,6 +225,9 @@ class SettingsRepository(context: Context) {
     companion object {
         private const val PREFS_NAME     = "at_settings"
         private const val SLOT_SEPARATOR = "^^^"
+
+        // App appearance
+        const val KEY_APP_THEME = "app_theme"
 
         // Existing keys
         const val KEY_OPACITY        = "opacity"

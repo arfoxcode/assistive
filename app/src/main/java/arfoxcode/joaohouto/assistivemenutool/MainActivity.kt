@@ -65,9 +65,12 @@ class MainActivity : ComponentActivity() {
         settings = SettingsRepository(this)
         enableEdgeToEdge()
         setContent {
-            AssistiveMenuToolTheme {
+            var appTheme by remember { mutableStateOf(settings.appTheme) }
+            AssistiveMenuToolTheme(themeMode = appTheme) {
                 MainScreen(
                     settings                         = settings,
+                    appTheme                         = appTheme,
+                    onThemeChange                    = { appTheme = it; settings.appTheme = it },
                     hasOverlayPermission             = { Settings.canDrawOverlays(this) },
                     hasAccessibilityService          = { isAccessibilityServiceEnabled() },
                     requestOverlayPermission         = {
@@ -167,6 +170,8 @@ data class AppInfo(val packageName: String, val label: String, val icon: Bitmap?
 @Composable
 private fun MainScreen(
     settings: SettingsRepository,
+    appTheme: String,
+    onThemeChange: (String) -> Unit,
     hasOverlayPermission: () -> Boolean,
     hasAccessibilityService: () -> Boolean,
     requestOverlayPermission: () -> Unit,
@@ -212,11 +217,11 @@ private fun MainScreen(
             "border"    -> Color(settings.borderColor)
             "gradient2" -> Color(settings.gradientColor2)
             "menuCustom"-> Color(settings.menuCustomColor)
-            "monitorBg"     -> Color(settings.systemMonitorBgColor
+            "monitorBg" -> Color(settings.systemMonitorBgColor
                 ?: monitorDefaultBackground(MonitorTheme.fromId(settings.systemMonitorTheme)).toArgb())
             "monitorAccent" -> Color(settings.systemMonitorAccentColor
                 ?: monitorDefaultAccent(MonitorTheme.fromId(settings.systemMonitorTheme)).toArgb())
-            else        -> Color.White
+            else -> Color.White
         }
         colorPickerTarget = target
     }
@@ -232,7 +237,7 @@ private fun MainScreen(
                     "border"    -> settings.borderColor      = picked.toArgb()
                     "gradient2" -> settings.gradientColor2   = picked.toArgb()
                     "menuCustom"-> settings.menuCustomColor  = picked.toArgb()
-                    "monitorBg"     -> settings.systemMonitorBgColor     = picked.toArgb()
+                    "monitorBg" -> settings.systemMonitorBgColor = picked.toArgb()
                     "monitorAccent" -> settings.systemMonitorAccentColor = picked.toArgb()
                 }
                 colorPickerTarget = null
@@ -258,135 +263,158 @@ private fun MainScreen(
         )
     }
 
-    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
-        LazyColumn(
-            modifier            = Modifier.fillMaxSize().padding(padding),
-            contentPadding      = PaddingValues(bottom = 40.dp),
-            verticalArrangement = Arrangement.spacedBy(0.dp)
-        ) {
-            // ── Hero header ────────────────────────────────────────────────
-            item {
-                HeroHeader(
-                    serviceRunning = serviceRunning,
-                    allGranted     = allGranted,
-                    onToggle       = { if (allGranted) toggleService() }
-                )
-            }
+    var selectedDestination by remember { mutableIntStateOf(0) }
 
-            // ── Permissions ────────────────────────────────────────────────
-            item {
-                SectionLabel("Permissions")
-                Column(
-                    modifier            = Modifier.padding(horizontal = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ModernPermissionRow(
-                        label   = stringResource(R.string.permission_overlay),
-                        granted = overlayGranted,
-                        onRequest = requestOverlayPermission
-                    )
-                    ModernPermissionRow(
-                        label   = stringResource(R.string.permission_accessibility),
-                        granted = accessibilityEnabled,
-                        onRequest = { showAccessibilityDisclosure = true }
-                    )
-                    ModernPermissionRow(
-                        label     = stringResource(R.string.permission_battery),
-                        granted   = !batteryOptimized,
-                        isWarning = batteryOptimized,
-                        onRequest = requestIgnoreBatteryOptimization
-                    )
-                    ModernPermissionRow(
-                        label     = stringResource(R.string.permission_device_admin),
-                        granted   = deviceAdminActive,
-                        isWarning = !deviceAdminActive,
-                        onRequest = requestDeviceAdmin,
-                        subtitle  = if (deviceAdminActive)
-                            stringResource(R.string.device_admin_active)
-                        else
-                            stringResource(R.string.device_admin_inactive)
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = {
+            NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surface,
+                tonalElevation = 8.dp
+            ) {
+                val destinations = listOf("Home", "Customize", "Settings")
+                val symbols = listOf("⌂", "✦", "⚙")
+                destinations.forEachIndexed { index, label ->
+                    NavigationBarItem(
+                        selected = selectedDestination == index,
+                        onClick = { selectedDestination = index },
+                        icon = { Text(symbols[index], style = MaterialTheme.typography.titleLarge) },
+                        label = { Text(label) },
+                        alwaysShowLabel = true
                     )
                 }
-                Spacer(Modifier.height(24.dp))
+            }
+        }
+    ) { padding ->
+        // Setiap tujuan navigasi merender halaman sendiri. Konten halaman lain
+        // tidak ikut ditampilkan atau digulir di halaman aktif.
+        when (selectedDestination) {
+            0 -> LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(padding),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp)
+            ) {
+                item {
+                    HeroHeader(
+                        serviceRunning = serviceRunning,
+                        allGranted = allGranted,
+                        onToggle = { if (allGranted) toggleService() }
+                    )
+                }
+                item { SectionLabel("Permissions") }
+                item {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ModernPermissionRow(
+                            label = stringResource(R.string.permission_overlay),
+                            granted = overlayGranted,
+                            onRequest = requestOverlayPermission
+                        )
+                        ModernPermissionRow(
+                            label = stringResource(R.string.permission_accessibility),
+                            granted = accessibilityEnabled,
+                            onRequest = { showAccessibilityDisclosure = true }
+                        )
+                        ModernPermissionRow(
+                            label = stringResource(R.string.permission_battery),
+                            granted = !batteryOptimized,
+                            isWarning = batteryOptimized,
+                            onRequest = requestIgnoreBatteryOptimization
+                        )
+                        ModernPermissionRow(
+                            label = stringResource(R.string.permission_device_admin),
+                            granted = deviceAdminActive,
+                            isWarning = !deviceAdminActive,
+                            onRequest = requestDeviceAdmin,
+                            subtitle = if (deviceAdminActive)
+                                stringResource(R.string.device_admin_active)
+                            else
+                                stringResource(R.string.device_admin_inactive)
+                        )
+                    }
+                    Spacer(Modifier.height(24.dp))
+                }
             }
 
-            // ── Button appearance (shape, solid color, border) ─────────────
-            item {
-                SectionLabel(stringResource(R.string.title_appearance))
-                AppearanceSection(
-                    settings       = settings,
-                    onColorRequest = ::openColorPicker
-                )
-                Spacer(Modifier.height(16.dp))
+            1 -> LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(padding),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp)
+            ) {
+                item {
+                    SectionLabel(stringResource(R.string.title_appearance))
+                    AppearanceSection(settings = settings, onColorRequest = ::openColorPicker)
+                    Spacer(Modifier.height(16.dp))
+                }
+                item {
+                    SectionLabel(stringResource(R.string.title_gradient))
+                    GradientSection(settings = settings, onColorPickRequest = ::openColorPicker)
+                    Spacer(Modifier.height(16.dp))
+                }
+                item {
+                    SectionLabel(stringResource(R.string.title_icon_mode))
+                    IconModeSection(settings = settings)
+                    Spacer(Modifier.height(16.dp))
+                }
+                item {
+                    SectionLabel(stringResource(R.string.title_animation))
+                    AnimationSection(settings = settings)
+                    Spacer(Modifier.height(24.dp))
+                }
+                item {
+                    SectionLabel(stringResource(R.string.title_menu_theme))
+                    MenuThemeSection(settings = settings, onColorRequest = ::openColorPicker)
+                    Spacer(Modifier.height(24.dp))
+                }
+                item {
+                    SectionLabel(stringResource(R.string.title_system_monitor))
+                    MonitorSettingsSection(settings = settings, onColorRequest = ::openColorPicker)
+                    Spacer(Modifier.height(24.dp))
+                }
+                item {
+                    SectionLabel(stringResource(R.string.title_popup_slots))
+                    PopupSlotsSection(settings, getInstalledApps)
+                    Spacer(Modifier.height(24.dp))
+                }
+                item {
+                    SectionLabel(stringResource(R.string.title_favorites))
+                    FavoritesSection(settings, getInstalledApps)
+                    Spacer(Modifier.height(24.dp))
+                }
             }
 
-            // ── Gradient ───────────────────────────────────────────────────
-            item {
-                SectionLabel(stringResource(R.string.title_gradient))
-                GradientSection(
-                    settings          = settings,
-                    onColorPickRequest = ::openColorPicker
-                )
-                Spacer(Modifier.height(16.dp))
+            else -> LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(padding),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp)
+            ) {
+                item { ThemeModeCard(appTheme = appTheme, onThemeChange = onThemeChange) }
+                item {
+                    SectionLabel(stringResource(R.string.title_settings))
+                    SizeOpacitySection(settings)
+                    Spacer(Modifier.height(24.dp))
+                }
+                item {
+                    SectionLabel(stringResource(R.string.title_gestures))
+                    GesturesSection(settings)
+                    Spacer(Modifier.height(24.dp))
+                }
             }
+        }
+    }
+}
 
-            // ── Icon mode (Dot / Preset / Custom) ──────────────────────────
-            item {
-                SectionLabel(stringResource(R.string.title_icon_mode))
-                IconModeSection(settings = settings)
-                Spacer(Modifier.height(16.dp))
-            }
 
-            // ── Idle animation ─────────────────────────────────────────────
-            item {
-                SectionLabel(stringResource(R.string.title_animation))
-                AnimationSection(settings = settings)
-                Spacer(Modifier.height(24.dp))
-            }
-
-            // ── Menu theme ─────────────────────────────────────────────────
-            item {
-                SectionLabel(stringResource(R.string.title_menu_theme))
-                MenuThemeSection(
-                    settings       = settings,
-                    onColorRequest = ::openColorPicker
-                )
-                Spacer(Modifier.height(24.dp))
-            }
-
-            // ── Button size & opacity ──────────────────────────────────────
-            item {
-                SectionLabel(stringResource(R.string.title_settings))
-                SizeOpacitySection(settings)
-                Spacer(Modifier.height(24.dp))
-            }
-
-            // ── Gestures ───────────────────────────────────────────────────
-            item {
-                SectionLabel(stringResource(R.string.title_gestures))
-                GesturesSection(settings)
-                Spacer(Modifier.height(24.dp))
-            }
-
-            // ── System monitor ─────────────────────────────────────────────
-            item {
-                SectionLabel(stringResource(R.string.title_system_monitor))
-                MonitorSettingsSection(settings = settings, onColorRequest = ::openColorPicker)
-                Spacer(Modifier.height(24.dp))
-            }
-
-            // ── Popup slots ────────────────────────────────────────────────
-            item {
-                SectionLabel(stringResource(R.string.title_popup_slots))
-                PopupSlotsSection(settings, getInstalledApps)
-                Spacer(Modifier.height(24.dp))
-            }
-
-            // ── Favorites ──────────────────────────────────────────────────
-            item {
-                SectionLabel(stringResource(R.string.title_favorites))
-                FavoritesSection(settings, getInstalledApps)
-                Spacer(Modifier.height(24.dp))
+@Composable
+private fun ThemeModeCard(appTheme: String, onThemeChange: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
+        Text("APPEARANCE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+        Spacer(Modifier.height(8.dp))
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            listOf("system" to "System", "light" to "Daylight", "dark" to "Midnight").forEachIndexed { index, pair ->
+                SegmentedButton(selected = appTheme == pair.first, onClick = { onThemeChange(pair.first) }, shape = SegmentedButtonDefaults.itemShape(index, 3)) { Text(pair.second, style = MaterialTheme.typography.labelMedium) }
             }
         }
     }
@@ -460,7 +488,7 @@ private fun HeroHeader(serviceRunning: Boolean, allGranted: Boolean, onToggle: (
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
-internal fun SectionLabel(title: String) {
+private fun SectionLabel(title: String) {
     Text(
         text          = title.uppercase(),
         style         = MaterialTheme.typography.labelSmall,
@@ -935,7 +963,7 @@ private fun ActionPickerDialog(onDismiss: () -> Unit, onPick: (MenuAction) -> Un
         "Volume"     to listOf(MenuAction.VOLUME_UP, MenuAction.VOLUME_DOWN, MenuAction.VOLUME_PANEL),
         "Sound & Mode" to listOf(MenuAction.SILENT_MODE, MenuAction.VIBRATE_MODE),
         "Connectivity" to listOf(MenuAction.WIFI, MenuAction.CELLULAR, MenuAction.BLUETOOTH, MenuAction.AIRPLANE_MODE),
-        "Tools"      to listOf(MenuAction.FLASHLIGHT, MenuAction.NOTIFICATIONS, MenuAction.QUICK_SETTINGS, MenuAction.SYSTEM_PANEL, MenuAction.SYSTEM_MONITOR),
+        "Tools"      to listOf(MenuAction.FLASHLIGHT, MenuAction.NOTIFICATIONS, MenuAction.QUICK_SETTINGS, MenuAction.SYSTEM_PANEL),
         "App"        to listOf(MenuAction.FAVORITES, MenuAction.OPEN_APP, MenuAction.HIDE_BUTTON)
     )
     Dialog(onDismissRequest = onDismiss) {
