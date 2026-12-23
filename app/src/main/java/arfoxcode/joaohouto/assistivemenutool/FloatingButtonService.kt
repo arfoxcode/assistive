@@ -228,41 +228,75 @@ class FloatingButtonService : Service() {
     // ── Build button view — gradient + icon support ───────────────────────────
 
     private fun buildButtonView(sizePx: Int): View {
-        val shape         = settings.buttonShape
-        val outerColor    = settings.outerColor
+        val shape = settings.buttonShape
         val borderEnabled = settings.borderEnabled
-        val borderColor   = settings.borderColor
+        val borderColor = settings.borderColor
         val borderWidthPx = dpToPx(settings.borderWidthDp)
-
         val cornerRadius = when (shape) {
-            SettingsRepository.SHAPE_CIRCLE       -> sizePx / 2f
+            SettingsRepository.SHAPE_CIRCLE -> sizePx / 2f
             SettingsRepository.SHAPE_ROUNDED_RECT -> sizePx * 0.28f
-            else                                   -> sizePx / 2f
+            else -> sizePx / 2f
         }
 
-        // Container utama — background akan diganti dengan custom drawable
         val container = FrameLayout(this).apply {
             elevation = dpToPx(6).toFloat()
         }
 
-        // Background: gradient atau solid
-        val background = if (settings.gradientEnabled) {
-            buildGradientDrawable(sizePx, cornerRadius, outerColor,
-                settings.gradientColor2, settings.gradientType,
-                borderEnabled, borderColor, borderWidthPx)
-        } else {
-            GradientDrawable().apply {
-                this.shape = GradientDrawable.RECTANGLE
-                setColor(outerColor)
-                setCornerRadius(cornerRadius)
-                if (borderEnabled) setStroke(borderWidthPx, borderColor)
+        if (settings.iconMode == SettingsRepository.ICON_MODE_CUSTOM) {
+            // Custom image is the complete floating button surface. No inner
+            // background, icon padding, tint, or decorative layer is applied.
+            val clipShape = GradientDrawable().apply {
+                this.shape = if (shape == SettingsRepository.SHAPE_ROUNDED_RECT)
+                    GradientDrawable.RECTANGLE else GradientDrawable.OVAL
+                setColor(Color.TRANSPARENT)
+                if (this.shape == GradientDrawable.RECTANGLE) setCornerRadius(cornerRadius)
             }
-        }
-        container.background = background
+            val imageView = ImageView(this).apply {
+                val path = settings.iconCustomPath
+                if (path.isNotEmpty()) {
+                    try {
+                        val bitmap = BitmapFactory.decodeFile(path)
+                        if (bitmap != null) setImageBitmap(bitmap)
+                    } catch (_: Exception) {
+                        setImageDrawable(null)
+                    }
+                }
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                background = clipShape
+                clipToOutline = true
+                layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+            }
+            container.addView(imageView)
 
-        // Icon tengah
-        val iconView = buildIconView(sizePx)
-        container.addView(iconView)
+            // The border is the only layer allowed above a custom image.
+            if (borderEnabled && borderWidthPx > 0) {
+                val border = GradientDrawable().apply {
+                    this.shape = if (shape == SettingsRepository.SHAPE_ROUNDED_RECT)
+                        GradientDrawable.RECTANGLE else GradientDrawable.OVAL
+                    setColor(Color.TRANSPARENT)
+                    if (this.shape == GradientDrawable.RECTANGLE) setCornerRadius(cornerRadius)
+                    setStroke(borderWidthPx, borderColor)
+                }
+                container.foreground = border
+            }
+        } else {
+            val background = if (settings.gradientEnabled) {
+                buildGradientDrawable(
+                    sizePx, cornerRadius, settings.outerColor,
+                    settings.gradientColor2, settings.gradientType,
+                    borderEnabled, borderColor, borderWidthPx
+                )
+            } else {
+                GradientDrawable().apply {
+                    this.shape = GradientDrawable.RECTANGLE
+                    setColor(settings.outerColor)
+                    setCornerRadius(cornerRadius)
+                    if (borderEnabled) setStroke(borderWidthPx, borderColor)
+                }
+            }
+            container.background = background
+            container.addView(buildIconView(sizePx))
+        }
 
         return container
     }
