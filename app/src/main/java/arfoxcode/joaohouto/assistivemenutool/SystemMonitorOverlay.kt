@@ -50,14 +50,20 @@ class SystemMonitorOverlay(
     private var expanded by mutableStateOf(settings.systemMonitorExpanded)
     private var scale by mutableStateOf(settings.systemMonitorScale)
 
-    private val view = ComposeView(context).apply {
+    private var dockRight by mutableStateOf(prefs.getBoolean(KEY_DOCK_RIGHT, false))
+
+    private val composeView = ComposeView(context).apply {
+        setContent {
+            MonitorWindow(stats, style, expanded, dockRight, scale)
+        }
+    }
+
+    // Window memakai pembungkus yang mengambil semua sentuhan. Tanpa ini Surface milik Compose
+    // menelan sentuhan di atas kartu, sehingga widget sering tidak bisa digeser.
+    private val view = TouchCaptureLayout(context).apply {
         setViewTreeLifecycleOwner(owner)
         setViewTreeSavedStateRegistryOwner(owner)
-        setContent {
-            MonitorScale(scale) {
-                MonitorWindow(stats = stats, style = style, expanded = expanded)
-            }
-        }
+        addView(composeView)
     }
 
     private val layoutParams = WindowManager.LayoutParams(
@@ -79,6 +85,7 @@ class SystemMonitorOverlay(
     private var startY = 0
     private var isDragging = false
     private var zone = TouchZone.BODY
+    private var dockRequested = false
     private var startScale = 1f
     private var startWidth = 0
     private var startHeight = 0
@@ -136,7 +143,7 @@ class SystemMonitorOverlay(
         view.setOnTouchListener(::handleTouch)
         // Ukuran berubah (skala, ringkas/detail): pastikan widget tetap di dalam layar.
         view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            view.post { clampToScreen() }
+            view.post { reposition() }
         }
     }
 
@@ -167,7 +174,7 @@ class SystemMonitorOverlay(
 
             stats = reader.read() // baseline awal untuk perhitungan kecepatan jaringan
             handler.postDelayed(updateRunnable, UPDATE_INTERVAL_MS)
-            view.post { clampToScreen() }
+            view.post { reposition() }
         } catch (error: Exception) {
             // Rollback seluruh resource. Jangan tinggalkan overlay tanpa pemilik.
             isAttached = false
@@ -196,7 +203,7 @@ class SystemMonitorOverlay(
                 }
             }
             try {
-                view.disposeComposition()
+                composeView.disposeComposition()
             } catch (_: Exception) {
             }
             owner.stop()
@@ -218,20 +225,29 @@ class SystemMonitorOverlay(
             windowManager.removeView(view)
         } catch (_: Exception) {
         }
-        view.disposeComposition()
+        composeView.disposeComposition()
         owner.stop()
     }
 
     fun isShowing(): Boolean = isAttached
 
     /** Dipanggil saat layar diputar atau ukuran konten berubah. */
-    fun clampToScreen() {
-        if (!isAttached || view.width == 0 || view.height == 0) return
+    fun clampToScreen() = reposition()
+
+    /** Tersembunyi: tempel ke tepi. Terbuka: cukup jaga tetap di dalam layar. */
+    private fun reposition() {
+        if (!isAttached || view.width == 0 || view.height == 0 || isDragging) return
         val dm = appContext.resources.displayMetrics
-        val (x, y) = clampPosition(
+        var (x, y) = clampPosition(
             layoutParams.x, layoutParams.y,
             view.width, view.height, dm.widthPixels, dm.heightPixels
         )
+        if (!expanded) x = dockedX(dockRight, dm.widthPixels, view.width)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            // Agar tab di tepi tidak direbut gesture "kembali" milik sistem.
+            view.systemGestureExclusionRects =
+                if (expanded) emptyList() else listOf(android.graphics.Rect(0, 0, view.width, view.height))
+        }
         if (x != layoutParams.x || y != layoutParams.y) {
             layoutParams.x = x
             layoutParams.y = y
@@ -254,6 +270,7 @@ class SystemMonitorOverlay(
                 startHeight = view.height
                 zone = touchZone(event.x, event.y, view.width, view.height, dp(CONTROL_ZONE_DP), expanded)
                 isDragging = false
+                dockRequested = false
             }
             MotionEvent.ACTION_MOVE -> {
                 val dx = event.rawX - downRawX
@@ -264,6 +281,7 @@ class SystemMonitorOverlay(
                 if (!isDragging || !isAttached) return true
                 if (zone == TouchZone.RESIZE) {
                     scale = scaleFromDrag(startScale, dx, dy, startWidth, startHeight)
+                    dockRequested = shouldDock(startScale, dx, dy, startWidth, startHeight)
                 } else {
                     layoutParams.x = startX + dx.toInt()
                     layoutParams.y = startY + dy.toInt()
@@ -277,7 +295,7 @@ class SystemMonitorOverlay(
                 isDragging -> finishDrag()
                 // post: jangan melepas view saat ia masih memproses sentuhan ini.
                 zone == TouchZone.CLOSE -> handler.post { onClose() }
-                zone == TouchZone.BODY -> settings.systemMonitorExpanded = !expanded
+                zone == TouchZone.BODY -> if (expanded) dock() else settings.systemMonitorExpanded = true
             }
             MotionEvent.ACTION_CANCEL -> if (isDragging) finishDrag()
         }
@@ -285,9 +303,27 @@ class SystemMonitorOverlay(
     }
 
     private fun finishDrag() {
-        if (zone == TouchZone.RESIZE) settings.systemMonitorScale = scale   // simpan sekali
-        clampToScreen()
+        isDragging = false
+        when {
+            zone == TouchZone.RESIZE && dockRequested -> {
+                scale = startScale
+                dock()
+            }
+            zone == TouchZone.RESIZE -> settings.systemMonitorScale = scale   // simpan sekali
+            !expanded -> rememberSide()
+        }
+        reposition()
         savePosition()
+    }
+
+    private fun dock() {
+        rememberSide()
+        settings.systemMonitorExpanded = false
+    }
+
+    private fun rememberSide() {
+        dockRight = isRightSide(layoutParams.x, view.width, appContext.resources.displayMetrics.widthPixels)
+        prefs.edit().putBoolean(KEY_DOCK_RIGHT, dockRight).apply()
     }
 
     private fun savePosition() {
@@ -299,6 +335,10 @@ class SystemMonitorOverlay(
 
     private fun dp(value: Int): Int =
         (value * appContext.resources.displayMetrics.density).toInt()
+
+    private class TouchCaptureLayout(context: Context) : android.widget.FrameLayout(context) {
+        override fun onInterceptTouchEvent(ev: MotionEvent?) = true
+    }
 
     /** Compose di luar Activity butuh LifecycleOwner DAN SavedStateRegistryOwner di view tree. */
     private class OverlayOwner : SavedStateRegistryOwner {
@@ -324,6 +364,7 @@ class SystemMonitorOverlay(
         private const val CONTROL_ZONE_DP = 36
         private const val KEY_MONITOR_X = "system_monitor_x"
         private const val KEY_MONITOR_Y = "system_monitor_y"
+        private const val KEY_DOCK_RIGHT = "system_monitor_dock_right"
 
         private val EMPTY_STATS = SystemStats(0, 0, 0, 0, NetworkType.NONE, 0, 0)
     }

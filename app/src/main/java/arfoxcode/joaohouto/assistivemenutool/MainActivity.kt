@@ -955,7 +955,12 @@ private fun FavoritesSection(settings: SettingsRepository, getInstalledApps: sus
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEachIndexed { colIdx, slot ->
                         val idx = rowIdx * 3 + colIdx
-                        FavoriteSlotCard(slot = slot, modifier = Modifier.weight(1f), onClick = { editingSlot = idx; showAppPicker = true }, onEditLabel = { editingSlot = idx; showLabelEditor = true }, onClear = { val u = slots.toMutableList(); u[idx] = AppShortcut.empty(idx); slots = u; settings.favoriteSlots = u }, onSizeChange = { size -> val u = slots.toMutableList(); u[idx] = slots[idx].copy(tileSize = size); slots = u; settings.favoriteSlots = u })
+                        if (idx == FAVORITES_CENTER_SLOT) {
+                            Box(Modifier.weight(1f).aspectRatio(1f), contentAlignment = Alignment.Center) {
+                                Text(stringResource(R.string.action_back_short), style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        } else FavoriteSlotCard(slot = slot, modifier = Modifier.weight(1f), onClick = { editingSlot = idx; showAppPicker = true }, onEditLabel = { editingSlot = idx; showLabelEditor = true }, onClear = { val u = slots.toMutableList(); u[idx] = AppShortcut.empty(idx); slots = u; settings.favoriteSlots = u }, onSizeChange = { size -> val u = slots.toMutableList(); u[idx] = slots[idx].copy(tileSize = size); slots = u; settings.favoriteSlots = u })
                     }
                 }
             }
@@ -968,7 +973,6 @@ private fun FavoriteSlotCard(slot: AppShortcut, modifier: Modifier = Modifier, o
     var showOptions by remember { mutableStateOf(false) }
     if (showOptions && !slot.isEmpty) {
         AlertDialog(onDismissRequest = { showOptions = false }, title = { Text(slot.label ?: slot.packageName?.substringAfterLast('.') ?: "") },
-            text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { Text(stringResource(R.string.label_tile_size), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant); SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) { listOf(1 to R.string.tile_size_1x1, 2 to R.string.tile_size_2x2, 3 to R.string.tile_size_3x3).forEachIndexed { i, (size, res) -> SegmentedButton(shape = SegmentedButtonDefaults.itemShape(i, 3), onClick = { onSizeChange(size) }, selected = slot.tileSize == size) { Text(stringResource(res), style = MaterialTheme.typography.labelSmall) } } } } },
             confirmButton = { TextButton(onClick = { onEditLabel(); showOptions = false }) { Text(stringResource(R.string.action_edit_label)) } },
             dismissButton = { TextButton(onClick = { onClear(); showOptions = false }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.action_clear_slot)) } }
         )

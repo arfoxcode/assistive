@@ -169,7 +169,6 @@ private fun iconRes(set: MonitorIconSet, kind: MonitorIconKind): Int = when (set
 fun SystemMonitorCard(
     stats: SystemStats,
     style: MonitorStyle,
-    expanded: Boolean,
     modifier: Modifier = Modifier
 ) {
     val colors = palette(style)
@@ -193,9 +192,7 @@ fun SystemMonitorCard(
         shape = shape,
         shadowElevation = if (style.theme == MonitorTheme.MODERN) 8.dp else 3.dp
     ) {
-        if (!expanded) {
-            CompactMonitor(stats, storage, ram, style, colors)
-        } else when (style.theme) {
+        when (style.theme) {
             MonitorTheme.CLASSIC -> ClassicMonitor(stats, storage, ram, style, colors)
             MonitorTheme.CYBER -> CyberMonitor(stats, storage, ram, style, colors)
             MonitorTheme.MODERN -> ModernMonitor(stats, storage, ram, style, colors)
@@ -215,31 +212,36 @@ private fun MonitorIcon(style: MonitorStyle, kind: MonitorIconKind, tint: Color,
 
 private fun pct(value: Int?) = if (value == null) "--%" else "$value%"
 
-// ── Ringkas: satu baris untuk semua tema ────────────────────────────────────
+// ── Tab tepi: tampilan tersembunyi yang tidak mencolok ──────────────────────
 
 @Composable
-private fun CompactMonitor(
-    stats: SystemStats, storage: Int?, ram: Int?, style: MonitorStyle, colors: MonitorPalette
-) {
-    val font = if (style.theme == MonitorTheme.CYBER) FontFamily.Monospace else FontFamily.Default
-    Row(
-        modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        CompactItem(style, MonitorIconKind.STORAGE, pct(storage), colors, font)
-        CompactItem(style, MonitorIconKind.RAM, pct(ram), colors, font)
-        CompactItem(style, MonitorIconKind.NETWORK, formatRate(stats.rxPerSec), colors, font)
+fun MonitorDockTab(stats: SystemStats, style: MonitorStyle, right: Boolean) {
+    val colors = palette(style)
+    val corner = if (style.theme == MonitorTheme.CYBER) 4.dp else 12.dp
+    val shape = if (right) RoundedCornerShape(topStart = corner, bottomStart = corner)
+    else RoundedCornerShape(topEnd = corner, bottomEnd = corner)
+    // Padding transparan memperlebar area sentuh tanpa memperbesar tampilan.
+    Box(Modifier.padding(start = if (right) 10.dp else 0.dp, end = if (right) 0.dp else 10.dp)) {
+        Row(
+            modifier = Modifier
+                .clip(shape)
+                .background(colors.background.copy(alpha = 0.55f))
+                .padding(horizontal = 4.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            DockMeter(percentOrNull(stats.storageUsed, stats.storageTotal), colors.accent, colors.track)
+            DockMeter(percentOrNull(stats.ramUsed, stats.ramTotal), colors.secondary, colors.track)
+        }
     }
 }
 
 @Composable
-private fun CompactItem(
-    style: MonitorStyle, kind: MonitorIconKind, text: String, colors: MonitorPalette, font: FontFamily
-) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        MonitorIcon(style, kind, colors.accent, 14.dp)
-        Text(text, color = colors.foreground, fontFamily = font, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+private fun DockMeter(value: Int?, color: Color, track: Color) {
+    Box(
+        modifier = Modifier.size(width = 3.dp, height = 34.dp).clip(RoundedCornerShape(2.dp)).background(track),
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        Box(Modifier.size(width = 3.dp, height = 34.dp * ((value ?: 0).coerceIn(0, 100) / 100f)).background(color))
     }
 }
 

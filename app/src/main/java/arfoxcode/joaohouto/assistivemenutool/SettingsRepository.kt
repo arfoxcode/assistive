@@ -233,6 +233,7 @@ class SettingsRepository(context: Context) {
             return stored.split(SLOT_SEPARATOR)
                 .mapIndexed { i, raw -> AppShortcut.deserialize(raw) ?: AppShortcut.empty(i) }
                 .let { list -> List(9) { i -> list.getOrElse(i) { AppShortcut.empty(i) } } }
+                .let(::freeCenterSlot)
         }
         set(value) = prefs.edit()
             .putString(KEY_FAVORITE_SLOTS, value.take(9).joinToString(SLOT_SEPARATOR) { it.serialize() })

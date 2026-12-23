@@ -113,7 +113,7 @@ class FloatingButtonService : Service() {
         super.onCreate()
         isRunning = true
         settings = SettingsRepository(this)
-        isButtonHidden = settings.buttonHidden
+        isButtonHidden = settings.buttonHidden && canShowNotifications()
         settings.prefs.registerOnSharedPreferenceChangeListener(prefsListener)
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
@@ -1001,19 +1001,14 @@ class FloatingButtonService : Service() {
             )
         }
 
-        // Reserve the center position for the back action. Favorite apps occupy
-        // the eight surrounding positions, keeping the navigation target stable.
-        val positions = listOf(
-            0 to 0, 0 to 1, 0 to 2,
-            1 to 0,           1 to 2,
-            2 to 0, 2 to 1, 2 to 2
-        )
-        positions.forEachIndexed { index, (row, col) ->
-            val shortcut = slots.getOrNull(index) ?: return@forEachIndexed
+        // Nomor slot = posisi di grid, sama dengan halaman pengaturan. Slot tengah = Kembali.
+        for (index in 0 until rows * cols) {
+            if (index == FAVORITES_CENTER_SLOT) continue
+            val shortcut = slots.getOrNull(index) ?: continue
             val tile = buildFavoriteTile(shortcut, cellPx, theme)
             tile.layoutParams = android.widget.RelativeLayout.LayoutParams(cellPx, cellPx).apply {
-                leftMargin = col * (cellPx + gapPx)
-                topMargin = row * (cellPx + gapPx)
+                leftMargin = (index % cols) * (cellPx + gapPx)
+                topMargin = (index / cols) * (cellPx + gapPx)
             }
             grid.addView(tile)
         }
@@ -1031,14 +1026,14 @@ class FloatingButtonService : Service() {
         val style = theme.style
         val iconSize = (sizePx * 0.42f).toInt()
         val icon = ImageView(this).apply {
-            setImageResource(android.R.drawable.ic_media_previous)
+            setImageResource(R.drawable.ic_back)
             setColorFilter(theme.accent)
             scaleType = ImageView.ScaleType.CENTER_INSIDE
             layoutParams = LinearLayout.LayoutParams(iconSize, iconSize)
                 .also { it.gravity = Gravity.CENTER_HORIZONTAL }
         }
         val label = TextView(this).apply {
-            text = "Kembali"
+            text = getString(R.string.action_back_short)
             textSize = 10f
             setTextColor(theme.textColor)
             gravity = Gravity.CENTER
@@ -1142,7 +1137,14 @@ class FloatingButtonService : Service() {
             }
         }
         updateForegroundNotification()
+        // Notifikasi diblokir = tidak ada tombol "Show": pulihkan otomatis agar tidak terkunci.
+        if (hidden && !canShowNotifications()) {
+            gestureHandler.postDelayed({ if (isButtonHidden) setButtonHidden(false) }, 5_000L)
+        }
     }
+
+    private fun canShowNotifications() =
+        androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()
 
     private fun updateForegroundNotification() {
         val manager = getSystemService(NotificationManager::class.java)
@@ -1335,7 +1337,7 @@ class FloatingButtonService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val visibilityAction = if (isButtonHidden) ACTION_SHOW_BUTTON else ACTION_HIDE_BUTTON
-        val visibilityLabel = if (isButtonHidden) R.string.action_show_button else R.string.action_hide_button
+        val visibilityLabel = if (isButtonHidden) R.string.notification_show_button else R.string.notification_hide_button
         val visibilityIntent = PendingIntent.getService(
             this, 2,
             Intent(this, FloatingButtonService::class.java).apply { action = visibilityAction },

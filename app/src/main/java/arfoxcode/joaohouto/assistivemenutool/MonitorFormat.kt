@@ -74,3 +74,15 @@ internal fun scaleFromDrag(startScale: Float, dx: Float, dy: Float, startWidth: 
     if (size <= 0) return clampScale(startScale)
     return clampScale(startScale * (1f + (dx + dy) / size))
 }
+
+internal fun dockedX(right: Boolean, screenWidth: Int, viewWidth: Int): Int =
+    if (right) (screenWidth - viewWidth).coerceAtLeast(0) else 0
+
+internal fun isRightSide(windowX: Int, viewWidth: Int, screenWidth: Int): Boolean =
+    windowX + viewWidth / 2 > screenWidth / 2
+
+/** Pojok ditarik jauh melewati ukuran minimum = minta ditempel ke samping. */
+internal fun shouldDock(startScale: Float, dx: Float, dy: Float, startWidth: Int, startHeight: Int): Boolean {
+    val size = startWidth + startHeight
+    return size > 0 && startScale * (1f + (dx + dy) / size) < MONITOR_SCALE_MIN - 0.15f
+}
