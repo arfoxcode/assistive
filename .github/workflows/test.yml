@@ -40,6 +40,16 @@ jobs:
       - name: Cek R8 build rilis (tanpa signing)
         run: ./gradlew minifyReleaseWithR8 --no-daemon
 
+      - name: Build APK perf (R8)
+        run: ./gradlew assemblePerf --no-daemon
+
+      - name: Upload APK perf
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf-apk
+          path: app/build/outputs/apk/perf/app-perf.apk
+          retention-days: 14
+
       - name: Lint NewApi (minSdk 24)
         env:
           LINT_NEW_API_ONLY: 'true'
