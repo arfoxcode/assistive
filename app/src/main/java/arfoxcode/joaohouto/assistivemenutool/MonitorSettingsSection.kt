@@ -83,8 +83,7 @@ internal fun MonitorSettingsSection(
             MonitorScale(scale) {
                 SystemMonitorCard(
                     stats = PREVIEW_STATS,
-                    style = style,
-                    expanded = settings.systemMonitorExpanded
+                    style = style
                 )
             }
         }

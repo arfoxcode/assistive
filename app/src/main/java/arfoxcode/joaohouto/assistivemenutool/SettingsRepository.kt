@@ -21,6 +21,11 @@ class SettingsRepository(context: Context) {
         get() = prefs.getFloat(KEY_OPACITY, DEFAULT_OPACITY)
         set(value) = prefs.edit().putFloat(KEY_OPACITY, value).apply()
 
+    /** Status sembunyi tombol dipertahankan saat service dibuat ulang. */
+    var buttonHidden: Boolean
+        get() = prefs.getBoolean(KEY_BUTTON_HIDDEN, false)
+        set(value) = prefs.edit().putBoolean(KEY_BUTTON_HIDDEN, value).apply()
+
     var buttonSizeDp: Int
         get() = prefs.getInt(KEY_BUTTON_SIZE, DEFAULT_SIZE_DP)
         set(value) = prefs.edit().putInt(KEY_BUTTON_SIZE, value.coerceIn(MIN_SIZE_DP, MAX_SIZE_DP)).apply()
@@ -228,6 +233,7 @@ class SettingsRepository(context: Context) {
             return stored.split(SLOT_SEPARATOR)
                 .mapIndexed { i, raw -> AppShortcut.deserialize(raw) ?: AppShortcut.empty(i) }
                 .let { list -> List(9) { i -> list.getOrElse(i) { AppShortcut.empty(i) } } }
+                .let(::freeCenterSlot)
         }
         set(value) = prefs.edit()
             .putString(KEY_FAVORITE_SLOTS, value.take(9).joinToString(SLOT_SEPARATOR) { it.serialize() })
@@ -264,6 +270,7 @@ class SettingsRepository(context: Context) {
 
         // Existing keys
         const val KEY_OPACITY        = "opacity"
+        const val KEY_BUTTON_HIDDEN  = "button_hidden"
         const val KEY_BUTTON_SIZE    = "button_size"
         const val KEY_MENU_ACTIONS   = "menu_actions"
         const val KEY_BUTTON_SHAPE   = "button_shape"

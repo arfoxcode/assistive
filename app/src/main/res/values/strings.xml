@@ -245,8 +245,11 @@
     <string name="monitor_style_cyber">Cyber</string>
     <string name="monitor_style_modern">Modern</string>
     <string name="action_reset_colors">Reset colors</string>
-    <string name="hint_monitor_how">Add the System Monitor action to your menu to show this window. Tap the window to switch between compact and detailed.</string>
+    <string name="hint_monitor_how">Add the System Monitor action to your menu to show this window. Tap it to tuck it against the screen edge; tap the edge tab to open it again.</string>
     <string name="label_menu_style">Menu style</string>
     <string name="label_menu_accent">Accent color</string>
     <string name="label_monitor_size">Window size</string>
+    <string name="notification_hide_button">Hide floating button</string>
+    <string name="notification_show_button">Show floating button</string>
+    <string name="action_back_short">Back</string>
 </resources>

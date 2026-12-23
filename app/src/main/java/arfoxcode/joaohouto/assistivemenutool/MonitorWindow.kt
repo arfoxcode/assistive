@@ -17,20 +17,26 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Isi window mengambang: kartu monitor, plus tombol tutup dan pegangan ukuran pada mode detail.
- * Sentuhan ditangani overlay lewat [touchZone]; composable ini hanya menggambar.
+ * Isi window: tab tepi saat tersembunyi, atau kartu dengan tombol tutup dan pegangan ukuran.
+ * Sentuhan ditangani overlay; composable ini hanya menggambar.
  */
 @Composable
-fun MonitorWindow(stats: SystemStats, style: MonitorStyle, expanded: Boolean) {
-    val size = Modifier.widthIn(min = 120.dp, max = 260.dp)
+fun MonitorWindow(
+    stats: SystemStats, style: MonitorStyle, expanded: Boolean, dockRight: Boolean, scale: Float
+) {
     if (!expanded) {
-        SystemMonitorCard(stats, style, expanded = false, modifier = size)
+        MonitorDockTab(stats, style, dockRight)
         return
     }
-    Box {
-        SystemMonitorCard(stats, style, expanded = true, modifier = Modifier.padding(8.dp).then(size))
-        ControlBadge("\u2715", Alignment.TopEnd)
-        ControlBadge("\u25E2", Alignment.BottomEnd)
+    MonitorScale(scale) {
+        Box {
+            SystemMonitorCard(
+                stats, style,
+                modifier = Modifier.padding(8.dp).widthIn(min = 120.dp, max = 260.dp)
+            )
+            ControlBadge("\u2715", Alignment.TopEnd)
+            ControlBadge("\u25E2", Alignment.BottomEnd)
+        }
     }
 }
 

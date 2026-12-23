@@ -113,6 +113,7 @@ class FloatingButtonService : Service() {
         super.onCreate()
         isRunning = true
         settings = SettingsRepository(this)
+        isButtonHidden = settings.buttonHidden && canShowNotifications()
         settings.prefs.registerOnSharedPreferenceChangeListener(prefsListener)
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
@@ -133,8 +134,14 @@ class FloatingButtonService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_STOP    -> { isUserStopped = true; stopSelf(); return START_NOT_STICKY }
-            ACTION_RESTART -> { }
+            ACTION_STOP -> {
+                isUserStopped = true
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_HIDE_BUTTON -> setButtonHidden(true)
+            ACTION_SHOW_BUTTON -> setButtonHidden(false)
+            ACTION_RESTART -> Unit
         }
         return START_STICKY
     }
@@ -220,11 +227,14 @@ class FloatingButtonService : Service() {
         }
 
         windowManager.addView(floatingView, params)
-        floatingView.alpha = settings.opacity
+        floatingView.alpha = if (isButtonHidden) 0f else settings.opacity
+        floatingView.visibility = if (isButtonHidden) View.GONE else View.VISIBLE
         floatingView.setOnTouchListener(::onTouch)
 
-        // Mulai animasi idle setelah view ter-attach
-        floatingView.post { startIdleAnimation() }
+        // Jangan hidupkan kembali tombol yang sengaja disembunyikan.
+        floatingView.post {
+            if (!isButtonHidden) startIdleAnimation()
+        }
     }
 
     // ── Build button view — gradient + icon support ───────────────────────────
@@ -954,46 +964,98 @@ class FloatingButtonService : Service() {
 
     private fun buildFavoritesPanel(): FrameLayout {
         val overlay = FrameLayout(this)
-        val dim = View(this).apply { setBackgroundColor(Color.argb(110, 0, 0, 0)); setOnClickListener { hideFavorites() }; layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT) }
-        val slots = settings.favoriteSlots
+        val dim = View(this).apply {
+            setBackgroundColor(Color.argb(110, 0, 0, 0))
+            setOnClickListener { hideFavorites() }
+            layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+        }
         val theme = resolveTheme()
         val bg: android.graphics.drawable.Drawable = when (theme.style) {
             MenuStyle.CLASSIC -> roundedRect(dpToPx(22).toFloat(), theme.panelBg)
             MenuStyle.MODERN -> roundedRect(dpToPx(28).toFloat(), theme.panelBg)
             MenuStyle.CYBER -> ChamferDrawable(dpToPx(14).toFloat(), theme.panelBg, theme.accent, dpToPx(1).toFloat() * 1.5f)
         }
-        val panel = FrameLayout(this).apply { background = bg; elevation = if (theme.style == MenuStyle.CYBER) 0f else dpToPx(12).toFloat(); val p = dpToPx(if (theme.style == MenuStyle.MODERN) 14 else 12); setPadding(p, p, p, p) }
-        panel.addView(buildFavoritesGrid(slots, theme))
-        val closeBtn = TextView(this).apply {
-            text = "✕"; textSize = 16f; setTextColor(theme.textColor); gravity = Gravity.CENTER
-            val sz = dpToPx(32)
-            layoutParams = FrameLayout.LayoutParams(sz, sz, Gravity.TOP or Gravity.END).also { it.setMargins(0, dpToPx(-4), dpToPx(-4), 0) }
-            setOnClickListener { hideFavorites() }
+        val panel = FrameLayout(this).apply {
+            background = bg
+            elevation = if (theme.style == MenuStyle.CYBER) 0f else dpToPx(12).toFloat()
+            val p = dpToPx(if (theme.style == MenuStyle.MODERN) 14 else 12)
+            setPadding(p, p, p, p)
         }
-        panel.addView(closeBtn)
-        panel.layoutParams = FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER).also { it.setMargins(dpToPx(32), 0, dpToPx(32), 0) }
-        overlay.addView(dim); overlay.addView(panel)
+        panel.addView(buildFavoritesGrid(settings.favoriteSlots, theme))
+        panel.layoutParams = FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER)
+            .also { it.setMargins(dpToPx(32), 0, dpToPx(32), 0) }
+        overlay.addView(dim)
+        overlay.addView(panel)
         return overlay
     }
 
     private fun buildFavoritesGrid(slots: List<AppShortcut>, theme: MenuTheme): View {
-        val cellPx = dpToPx(MENU_ITEM_SIZE_DP); val cols = 3; val rows = 3
-        val occupied = Array(rows) { BooleanArray(cols) }
-        val grid = android.widget.RelativeLayout(this).apply { layoutParams = LinearLayout.LayoutParams(cellPx * cols, cellPx * cols) }
-        var slotIdx = 0
-        for (row in 0 until rows) {
-            for (col in 0 until cols) {
-                if (occupied[row][col]) continue
-                val slot = slots.getOrNull(slotIdx) ?: break; slotIdx++
-                val span = slot.tileSize.coerceIn(1, minOf(3, cols - col, rows - row))
-                for (r in row until row + span) for (c in col until col + span) if (r < rows && c < cols) occupied[r][c] = true
-                val tilePx = cellPx * span
-                val tileView = buildFavoriteTile(slot, tilePx, theme)
-                tileView.layoutParams = android.widget.RelativeLayout.LayoutParams(tilePx, tilePx).apply { leftMargin = col * cellPx; topMargin = row * cellPx }
-                grid.addView(tileView)
-            }
+        val cellPx = dpToPx(MENU_ITEM_SIZE_DP)
+        val cols = 3
+        val rows = 3
+        val gapPx = dpToPx(GAP_DP)
+        val grid = android.widget.RelativeLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                cellPx * cols + gapPx * (cols - 1),
+                cellPx * rows + gapPx * (rows - 1)
+            )
         }
+
+        // Nomor slot = posisi di grid, sama dengan halaman pengaturan. Slot tengah = Kembali.
+        for (index in 0 until rows * cols) {
+            if (index == FAVORITES_CENTER_SLOT) continue
+            val shortcut = slots.getOrNull(index) ?: continue
+            val tile = buildFavoriteTile(shortcut, cellPx, theme)
+            tile.layoutParams = android.widget.RelativeLayout.LayoutParams(cellPx, cellPx).apply {
+                leftMargin = (index % cols) * (cellPx + gapPx)
+                topMargin = (index / cols) * (cellPx + gapPx)
+            }
+            grid.addView(tile)
+        }
+
+        val backTile = buildFavoritesBackTile(cellPx, theme)
+        backTile.layoutParams = android.widget.RelativeLayout.LayoutParams(cellPx, cellPx).apply {
+            leftMargin = cellPx + gapPx
+            topMargin = cellPx + gapPx
+        }
+        grid.addView(backTile)
         return grid
+    }
+
+    private fun buildFavoritesBackTile(sizePx: Int, theme: MenuTheme): View {
+        val style = theme.style
+        val iconSize = (sizePx * 0.42f).toInt()
+        val icon = ImageView(this).apply {
+            setImageResource(R.drawable.ic_back)
+            setColorFilter(theme.accent)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            layoutParams = LinearLayout.LayoutParams(iconSize, iconSize)
+                .also { it.gravity = Gravity.CENTER_HORIZONTAL }
+        }
+        val label = TextView(this).apply {
+            text = getString(R.string.action_back_short)
+            textSize = 10f
+            setTextColor(theme.textColor)
+            gravity = Gravity.CENTER
+            maxLines = 1
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
+                .also { it.gravity = Gravity.CENTER_HORIZONTAL; it.topMargin = dpToPx(4) }
+        }
+        val tileBackground: android.graphics.drawable.Drawable = when (style) {
+            MenuStyle.CLASSIC -> rippleOver(roundedRect(dpToPx(16).toFloat(), theme.tileBg), roundedRect(dpToPx(16).toFloat(), Color.WHITE), theme.accent)
+            MenuStyle.MODERN -> rippleOver(roundedRect(dpToPx(22).toFloat(), theme.tileBg), roundedRect(dpToPx(22).toFloat(), Color.WHITE), theme.accent)
+            MenuStyle.CYBER -> rippleOver(ChamferDrawable(dpToPx(8).toFloat(), theme.tileBg, theme.accent, dpToPx(1).toFloat()), ChamferDrawable(dpToPx(8).toFloat(), Color.WHITE), theme.accent)
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = tileBackground
+            setPadding(dpToPx(4), dpToPx(4), dpToPx(4), dpToPx(4))
+            addView(icon)
+            addView(label)
+            setOnClickListener { hideFavorites() }
+        }
     }
 
     private fun buildFavoriteTile(shortcut: AppShortcut, sizePx: Int, theme: MenuTheme): View {
@@ -1047,16 +1109,46 @@ class FloatingButtonService : Service() {
     private fun dpToPx(dp: Int): Int = (dp * resources.displayMetrics.density).toInt()
 
     private fun toggleHideButton() {
-        isButtonHidden = !isButtonHidden
-        if (isButtonHidden) {
-            stopIdleAnimation()
-            floatingView.animate().alpha(0f).setDuration(300).withEndAction {
-                floatingView.visibility = View.GONE
-                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                    if (isButtonHidden) { isButtonHidden = false; floatingView.visibility = View.VISIBLE; floatingView.animate().alpha(settings.opacity).setDuration(300).withEndAction { startIdleAnimation() }.start() }
-                }, HIDE_RESTORE_MS)
-            }.start()
-        } else { floatingView.visibility = View.VISIBLE; floatingView.animate().alpha(settings.opacity).setDuration(300).withEndAction { startIdleAnimation() }.start() }
+        setButtonHidden(!isButtonHidden)
+    }
+
+    private fun setButtonHidden(hidden: Boolean) {
+        isButtonHidden = hidden
+        settings.buttonHidden = hidden
+        if (::floatingView.isInitialized) {
+            floatingView.animate().cancel()
+            if (hidden) {
+                stopIdleAnimation()
+                floatingView.animate()
+                    .alpha(0f)
+                    .setDuration(220)
+                    .withEndAction {
+                        if (isButtonHidden) floatingView.visibility = View.GONE
+                    }
+                    .start()
+            } else {
+                floatingView.visibility = View.VISIBLE
+                floatingView.alpha = 0f
+                floatingView.animate()
+                    .alpha(settings.opacity)
+                    .setDuration(220)
+                    .withEndAction { if (!isButtonHidden) startIdleAnimation() }
+                    .start()
+            }
+        }
+        updateForegroundNotification()
+        // Notifikasi diblokir = tidak ada tombol "Show": pulihkan otomatis agar tidak terkunci.
+        if (hidden && !canShowNotifications()) {
+            gestureHandler.postDelayed({ if (isButtonHidden) setButtonHidden(false) }, 5_000L)
+        }
+    }
+
+    private fun canShowNotifications() =
+        androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()
+
+    private fun updateForegroundNotification() {
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.notify(NOTIFICATION_ID, buildNotification())
     }
 
     private fun toggleFlashlight() {
@@ -1239,12 +1331,24 @@ class FloatingButtonService : Service() {
 
     private fun buildNotification(): Notification {
         val openIntent = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val stopIntent = PendingIntent.getService(this, 1, Intent(this, FloatingButtonService::class.java).apply { action = ACTION_STOP }, PendingIntent.FLAG_IMMUTABLE)
+        val stopIntent = PendingIntent.getService(
+            this, 1,
+            Intent(this, FloatingButtonService::class.java).apply { action = ACTION_STOP },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val visibilityAction = if (isButtonHidden) ACTION_SHOW_BUTTON else ACTION_HIDE_BUTTON
+        val visibilityLabel = if (isButtonHidden) R.string.notification_show_button else R.string.notification_hide_button
+        val visibilityIntent = PendingIntent.getService(
+            this, 2,
+            Intent(this, FloatingButtonService::class.java).apply { action = visibilityAction },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(getString(R.string.notification_title))
             .setContentText(getString(R.string.notification_text))
             .setSmallIcon(R.drawable.ic_floating_button)
             .setContentIntent(openIntent)
+            .addAction(0, getString(visibilityLabel), visibilityIntent)
             .addAction(0, getString(R.string.action_stop), stopIntent)
             .setOngoing(true).build()
     }
@@ -1253,7 +1357,9 @@ class FloatingButtonService : Service() {
         var isRunning = false
             private set
 
-        const val ACTION_STOP    = "arfoxcode.joaohouto.assistivemenutool.STOP"
+        const val ACTION_STOP = "arfoxcode.joaohouto.assistivemenutool.STOP"
+        const val ACTION_HIDE_BUTTON = "arfoxcode.joaohouto.assistivemenutool.HIDE_BUTTON"
+        const val ACTION_SHOW_BUTTON = "arfoxcode.joaohouto.assistivemenutool.SHOW_BUTTON"
         const val ACTION_RESTART = "arfoxcode.joaohouto.assistivemenutool.RESTART"
 
         fun notifyAccessibilityDisconnected() {}
@@ -1272,7 +1378,6 @@ class FloatingButtonService : Service() {
         private const val LONG_PRESS_MS         = 500L
         private const val DOUBLE_TAP_MS         = 280L
         private val SINGLE_TAP_TOKEN            = Any()
-        private const val HIDE_RESTORE_MS       = 5000L
         private const val RESTART_DELAY_MS      = 1_000L
         private const val RESTART_REQUEST_CODE  = 9001
     }
