@@ -249,4 +249,6 @@
     <string name="label_menu_style">Menu style</string>
     <string name="label_menu_accent">Accent color</string>
     <string name="label_monitor_size">Window size</string>
+    <string name="action_hide_button">Hide floating button</string>
+    <string name="action_show_button">Show floating button</string>
 </resources>
