@@ -964,46 +964,103 @@ class FloatingButtonService : Service() {
 
     private fun buildFavoritesPanel(): FrameLayout {
         val overlay = FrameLayout(this)
-        val dim = View(this).apply { setBackgroundColor(Color.argb(110, 0, 0, 0)); setOnClickListener { hideFavorites() }; layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT) }
-        val slots = settings.favoriteSlots
+        val dim = View(this).apply {
+            setBackgroundColor(Color.argb(110, 0, 0, 0))
+            setOnClickListener { hideFavorites() }
+            layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+        }
         val theme = resolveTheme()
         val bg: android.graphics.drawable.Drawable = when (theme.style) {
             MenuStyle.CLASSIC -> roundedRect(dpToPx(22).toFloat(), theme.panelBg)
             MenuStyle.MODERN -> roundedRect(dpToPx(28).toFloat(), theme.panelBg)
             MenuStyle.CYBER -> ChamferDrawable(dpToPx(14).toFloat(), theme.panelBg, theme.accent, dpToPx(1).toFloat() * 1.5f)
         }
-        val panel = FrameLayout(this).apply { background = bg; elevation = if (theme.style == MenuStyle.CYBER) 0f else dpToPx(12).toFloat(); val p = dpToPx(if (theme.style == MenuStyle.MODERN) 14 else 12); setPadding(p, p, p, p) }
-        panel.addView(buildFavoritesGrid(slots, theme))
-        val closeBtn = TextView(this).apply {
-            text = "✕"; textSize = 16f; setTextColor(theme.textColor); gravity = Gravity.CENTER
-            val sz = dpToPx(32)
-            layoutParams = FrameLayout.LayoutParams(sz, sz, Gravity.TOP or Gravity.END).also { it.setMargins(0, dpToPx(-4), dpToPx(-4), 0) }
-            setOnClickListener { hideFavorites() }
+        val panel = FrameLayout(this).apply {
+            background = bg
+            elevation = if (theme.style == MenuStyle.CYBER) 0f else dpToPx(12).toFloat()
+            val p = dpToPx(if (theme.style == MenuStyle.MODERN) 14 else 12)
+            setPadding(p, p, p, p)
         }
-        panel.addView(closeBtn)
-        panel.layoutParams = FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER).also { it.setMargins(dpToPx(32), 0, dpToPx(32), 0) }
-        overlay.addView(dim); overlay.addView(panel)
+        panel.addView(buildFavoritesGrid(settings.favoriteSlots, theme))
+        panel.layoutParams = FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER)
+            .also { it.setMargins(dpToPx(32), 0, dpToPx(32), 0) }
+        overlay.addView(dim)
+        overlay.addView(panel)
         return overlay
     }
 
     private fun buildFavoritesGrid(slots: List<AppShortcut>, theme: MenuTheme): View {
-        val cellPx = dpToPx(MENU_ITEM_SIZE_DP); val cols = 3; val rows = 3
-        val occupied = Array(rows) { BooleanArray(cols) }
-        val grid = android.widget.RelativeLayout(this).apply { layoutParams = LinearLayout.LayoutParams(cellPx * cols, cellPx * cols) }
-        var slotIdx = 0
-        for (row in 0 until rows) {
-            for (col in 0 until cols) {
-                if (occupied[row][col]) continue
-                val slot = slots.getOrNull(slotIdx) ?: break; slotIdx++
-                val span = slot.tileSize.coerceIn(1, minOf(3, cols - col, rows - row))
-                for (r in row until row + span) for (c in col until col + span) if (r < rows && c < cols) occupied[r][c] = true
-                val tilePx = cellPx * span
-                val tileView = buildFavoriteTile(slot, tilePx, theme)
-                tileView.layoutParams = android.widget.RelativeLayout.LayoutParams(tilePx, tilePx).apply { leftMargin = col * cellPx; topMargin = row * cellPx }
-                grid.addView(tileView)
-            }
+        val cellPx = dpToPx(MENU_ITEM_SIZE_DP)
+        val cols = 3
+        val rows = 3
+        val gapPx = dpToPx(GAP_DP)
+        val grid = android.widget.RelativeLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                cellPx * cols + gapPx * (cols - 1),
+                cellPx * rows + gapPx * (rows - 1)
+            )
         }
+
+        // Reserve the center position for the back action. Favorite apps occupy
+        // the eight surrounding positions, keeping the navigation target stable.
+        val positions = listOf(
+            0 to 0, 0 to 1, 0 to 2,
+            1 to 0,           1 to 2,
+            2 to 0, 2 to 1, 2 to 2
+        )
+        positions.forEachIndexed { index, (row, col) ->
+            val shortcut = slots.getOrNull(index) ?: return@forEachIndexed
+            val tile = buildFavoriteTile(shortcut, cellPx, theme)
+            tile.layoutParams = android.widget.RelativeLayout.LayoutParams(cellPx, cellPx).apply {
+                leftMargin = col * (cellPx + gapPx)
+                topMargin = row * (cellPx + gapPx)
+            }
+            grid.addView(tile)
+        }
+
+        val backTile = buildFavoritesBackTile(cellPx, theme)
+        backTile.layoutParams = android.widget.RelativeLayout.LayoutParams(cellPx, cellPx).apply {
+            leftMargin = cellPx + gapPx
+            topMargin = cellPx + gapPx
+        }
+        grid.addView(backTile)
         return grid
+    }
+
+    private fun buildFavoritesBackTile(sizePx: Int, theme: MenuTheme): View {
+        val style = theme.style
+        val iconSize = (sizePx * 0.42f).toInt()
+        val icon = ImageView(this).apply {
+            setImageResource(android.R.drawable.ic_media_previous)
+            setColorFilter(theme.accent)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            layoutParams = LinearLayout.LayoutParams(iconSize, iconSize)
+                .also { it.gravity = Gravity.CENTER_HORIZONTAL }
+        }
+        val label = TextView(this).apply {
+            text = "Kembali"
+            textSize = 10f
+            setTextColor(theme.textColor)
+            gravity = Gravity.CENTER
+            maxLines = 1
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
+                .also { it.gravity = Gravity.CENTER_HORIZONTAL; it.topMargin = dpToPx(4) }
+        }
+        val tileBackground: android.graphics.drawable.Drawable = when (style) {
+            MenuStyle.CLASSIC -> rippleOver(roundedRect(dpToPx(16).toFloat(), theme.tileBg), roundedRect(dpToPx(16).toFloat(), Color.WHITE), theme.accent)
+            MenuStyle.MODERN -> rippleOver(roundedRect(dpToPx(22).toFloat(), theme.tileBg), roundedRect(dpToPx(22).toFloat(), Color.WHITE), theme.accent)
+            MenuStyle.CYBER -> rippleOver(ChamferDrawable(dpToPx(8).toFloat(), theme.tileBg, theme.accent, dpToPx(1).toFloat()), ChamferDrawable(dpToPx(8).toFloat(), Color.WHITE), theme.accent)
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = tileBackground
+            setPadding(dpToPx(4), dpToPx(4), dpToPx(4), dpToPx(4))
+            addView(icon)
+            addView(label)
+            setOnClickListener { hideFavorites() }
+        }
     }
 
     private fun buildFavoriteTile(shortcut: AppShortcut, sizePx: Int, theme: MenuTheme): View {
