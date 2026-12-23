@@ -257,7 +257,7 @@ class FloatingButtonService : Service() {
                 val path = settings.iconCustomPath
                 if (path.isNotEmpty()) {
                     try {
-                        val bitmap = BitmapFactory.decodeFile(path)
+                        val bitmap = decodeSampledBitmap(path, sizePx)
                         if (bitmap != null) setImageBitmap(bitmap)
                     } catch (_: Exception) {
                         setImageDrawable(null)
@@ -409,7 +409,7 @@ class FloatingButtonService : Service() {
                 ImageView(this).apply {
                     if (path.isNotEmpty()) {
                         try {
-                            val bmp = BitmapFactory.decodeFile(path)
+                            val bmp = decodeSampledBitmap(path, sizePx)
                             if (bmp != null) setImageBitmap(bmp)
                             else setDefaultDot(innerColor, sizePx)
                         } catch (_: Exception) {
