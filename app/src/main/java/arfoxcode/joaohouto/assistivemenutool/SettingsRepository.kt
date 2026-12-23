@@ -122,6 +122,14 @@ class SettingsRepository(context: Context) {
         get() = prefs.getString(KEY_ANIMATION_STYLE, ANIM_NONE) ?: ANIM_NONE
         set(value) = prefs.edit().putString(KEY_ANIMATION_STYLE, value).apply()
 
+    var rotationDirection: String
+        get() = prefs.getString(KEY_ROTATION_DIRECTION, ROTATION_RIGHT) ?: ROTATION_RIGHT
+        set(value) = prefs.edit().putString(KEY_ROTATION_DIRECTION, value).apply()
+
+    var rotationSpeed: Int
+        get() = prefs.getInt(KEY_ROTATION_SPEED, DEFAULT_ROTATION_SPEED).coerceIn(1, 10)
+        set(value) = prefs.edit().putInt(KEY_ROTATION_SPEED, value.coerceIn(1, 10)).apply()
+
     // ── System monitor appearance ────────────────────────────────────────────
 
     var systemMonitorTheme: String
@@ -283,6 +291,8 @@ class SettingsRepository(context: Context) {
 
         // New keys — animation
         const val KEY_ANIMATION_STYLE  = "animation_style"
+        const val KEY_ROTATION_DIRECTION = "rotation_direction"
+        const val KEY_ROTATION_SPEED = "rotation_speed"
 
         // Gradient types
         const val GRADIENT_LINEAR_TB   = "linear_tb"    // top → bottom
@@ -302,6 +312,10 @@ class SettingsRepository(context: Context) {
         const val ANIM_BREATHING = "breathing"
         const val ANIM_BOUNCE    = "bounce"
         const val ANIM_GLOW      = "glow"
+        const val ANIM_ROTATE    = "rotate"
+        const val ROTATION_RIGHT = "right"
+        const val ROTATION_LEFT = "left"
+        const val DEFAULT_ROTATION_SPEED = 4
 
         // Theme
         const val THEME_DARK   = "dark"
