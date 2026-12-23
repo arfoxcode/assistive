@@ -59,6 +59,13 @@ android {
                 "proguard-rules.pro"
             )
         }
+        // Sama seperti release (R8 aktif) tapi ditandatangani kunci debug, untuk uji performa di HP.
+        create("perf") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            applicationIdSuffix = ".perf"   // bisa dipasang berdampingan dengan versi lain
+            matchingFallbacks += "release"
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
