@@ -356,7 +356,8 @@ fun AnimationSection(settings: SettingsRepository) {
         SettingsRepository.ANIM_PULSE     to stringResource(R.string.anim_pulse),
         SettingsRepository.ANIM_BREATHING to stringResource(R.string.anim_breathing),
         SettingsRepository.ANIM_BOUNCE    to stringResource(R.string.anim_bounce),
-        SettingsRepository.ANIM_GLOW      to stringResource(R.string.anim_glow)
+        SettingsRepository.ANIM_GLOW      to stringResource(R.string.anim_glow),
+        SettingsRepository.ANIM_ROTATE    to stringResource(R.string.anim_rotate)
     )
 
     ICSurface {
@@ -390,6 +391,53 @@ fun AnimationSection(settings: SettingsRepository) {
             }
         }
 
+        if (animStyle == SettingsRepository.ANIM_ROTATE) {
+            Spacer(Modifier.height(12.dp))
+            ICDivider()
+            Spacer(Modifier.height(14.dp))
+            var direction by remember { mutableStateOf(settings.rotationDirection) }
+            var speed by remember { mutableFloatStateOf(settings.rotationSpeed.toFloat()) }
+
+            Text(stringResource(R.string.anim_rotation_direction),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = direction == SettingsRepository.ROTATION_RIGHT,
+                    onClick = { direction = SettingsRepository.ROTATION_RIGHT; settings.rotationDirection = direction },
+                    label = { Text(stringResource(R.string.anim_rotate_right)) },
+                    modifier = Modifier.weight(1f)
+                )
+                FilterChip(
+                    selected = direction == SettingsRepository.ROTATION_LEFT,
+                    onClick = { direction = SettingsRepository.ROTATION_LEFT; settings.rotationDirection = direction },
+                    label = { Text(stringResource(R.string.anim_rotate_left)) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.anim_rotation_speed),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${speed.toInt()}/10",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold)
+            }
+            Slider(
+                value = speed,
+                onValueChange = { speed = it },
+                valueRange = 1f..10f,
+                steps = 8,
+                onValueChangeFinished = { settings.rotationSpeed = speed.toInt() }
+            )
+            Text(stringResource(R.string.anim_rotation_speed_desc),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+
         if (animStyle != SettingsRepository.ANIM_NONE) {
             Spacer(Modifier.height(8.dp))
             ICDivider()
@@ -414,6 +462,7 @@ private fun AnimationIndicator(style: String) {
         SettingsRepository.ANIM_BREATHING -> Color(0xFF2196F3)
         SettingsRepository.ANIM_BOUNCE    -> Color(0xFFFF9800)
         SettingsRepository.ANIM_GLOW      -> Color(0xFF9C27B0)
+        SettingsRepository.ANIM_ROTATE    -> Color(0xFFE53935)
         else                               -> MaterialTheme.colorScheme.outlineVariant
     }
     Box(Modifier.size(10.dp).clip(CircleShape).background(color))
@@ -425,6 +474,7 @@ private fun animDescriptionFor(style: String): String = when (style) {
     SettingsRepository.ANIM_BREATHING -> stringResource(R.string.anim_breathing_desc)
     SettingsRepository.ANIM_BOUNCE    -> stringResource(R.string.anim_bounce_desc)
     SettingsRepository.ANIM_GLOW      -> stringResource(R.string.anim_glow_desc)
+    SettingsRepository.ANIM_ROTATE    -> stringResource(R.string.anim_rotate_desc)
     else                               -> stringResource(R.string.anim_none_desc)
 }
 
