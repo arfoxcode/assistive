@@ -37,6 +37,9 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
 
+      - name: Cek R8 build rilis (tanpa signing)
+        run: ./gradlew minifyReleaseWithR8 --no-daemon
+
       - name: Lint NewApi (minSdk 24)
         env:
           LINT_NEW_API_ONLY: 'true'

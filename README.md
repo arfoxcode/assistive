@@ -51,14 +51,14 @@ Perfect for:
 - 📷 **Custom icon** — upload any image from gallery (auto-cropped to 256×256px)
 - ✨ **Idle animations** — Pulse, Breathing, Bounce, Glow
 
-### Menu Actions (21 actions available)
+### Menu Actions (22 actions available)
 | Category | Actions |
 |---|---|
 | Navigation | Home, Back, Recents, Lock Screen, Screenshot |
 | Volume | Volume Up, Volume Down, Volume Panel (full mixer) |
 | Sound & Mode | Silent Mode, Vibrate Mode |
 | Connectivity | Wi-Fi, Mobile Data, Bluetooth, Airplane Mode |
-| Tools | Flashlight, Notifications, Quick Settings, System Panel |
+| Tools | Flashlight, Notifications, Quick Settings, System Panel, System Monitor |
 | App | Favorites, Open Settings, Hide Button |
 
 ### Gestures
@@ -72,6 +72,8 @@ Perfect for:
 - **Button appearance** — circle or rounded rectangle shape, custom colors with HSV picker, border on/off
 - **Button size** — free slider from 32dp to 96dp + quick presets (S/M/L/XL)
 - **Menu theme** — Dark, Light, Follow System, or Custom color
+- **Menu style** — Classic, Cyber, or Modern, with an optional accent color
+- **System Monitor** — draggable window for storage, RAM and network, with themes, icon sets, colors and size
 - **Popup slots** — 9 configurable slots, each can be a system action or app shortcut
 - **Favorite Apps** — 9 slots for quick app launch, with tile sizes 1×1, 2×2, 3×3
 - **System Panel** — 9 fixed quick-control tiles (Wi-Fi, Data, BT, Airplane, Silent, Vibrate, Torch, Vol+/−)
@@ -81,7 +83,6 @@ Perfect for:
 - 🔋 **Battery optimization exclusion** — prevents system from killing service
 - 🔄 **Auto-restart** — restarts after system kill via AlarmManager
 - 🚀 **Boot receiver** — auto-starts after device reboot
-- 👁️ **Watchdog** — keeps service alive in background
 
 ---
 
@@ -127,7 +128,7 @@ app/src/main/java/arfoxcode/joaohouto/assistivemenutool/
 ├── MainActivity.kt                      # Main UI (Jetpack Compose)
 ├── FloatingButtonService.kt             # Foreground service — overlay + menu
 ├── AssistiveMenuAccessibilityService.kt # Accessibility service — global actions
-├── MenuAction.kt                        # Enum — all 21 available actions
+├── MenuAction.kt                        # Enum — all 22 available actions
 ├── SettingsRepository.kt                # SharedPreferences wrapper
 ├── AppShortcut.kt                       # Data class for app shortcuts
 ├── BootReceiver.kt                      # Auto-start after reboot
