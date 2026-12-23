@@ -43,7 +43,8 @@ private val PREVIEW_STATS = SystemStats(
     ramUsed = 3_100_000_000, ramTotal = 6_442_450_944,
     network = NetworkType.WIFI,
     rxPerSec = 1_258_291, txPerSec = 204_800,
-    batteryTempC = 36.5f
+    batteryTempC = 36.5f, batteryMinC = 34.8f, batteryMaxC = 38.2f,
+    charging = false, thermalStatus = 0
 )
 
 /**

@@ -24,7 +24,11 @@ data class SystemStats(
     val network: NetworkType,
     val rxPerSec: Long,
     val txPerSec: Long,
-    val batteryTempC: Float? = null   // null = tidak tersedia
+    val batteryTempC: Float? = null,   // null = tidak tersedia
+    val batteryMinC: Float? = null,    // sejak widget dibuka
+    val batteryMaxC: Float? = null,
+    val charging: Boolean? = null,
+    val thermalStatus: Int? = null     // PowerManager.THERMAL_STATUS_*, Android 10+
 )
 
 /**
@@ -38,14 +42,22 @@ class SystemStatsReader(context: Context) {
     private val appContext = context.applicationContext
 
     /** Broadcast "sticky": receiver null langsung mengembalikan nilai terakhir, tanpa izin. */
-    private fun readBatteryTemperature(): Float? = try {
-        val intent = appContext.registerReceiver(
+    private fun batteryIntent(): android.content.Intent? = try {
+        appContext.registerReceiver(
             null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)
         )
-        batteryCelsius(intent?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0)
     } catch (_: Exception) {
         null
     }
+
+    private fun readThermalStatus(): Int? =
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            try {
+                appContext.getSystemService(android.os.PowerManager::class.java).currentThermalStatus
+            } catch (_: Exception) {
+                null
+            }
+        } else null
 
     private var previousRxBytes: Long = TrafficStats.UNSUPPORTED.toLong()
     private var previousTxBytes: Long = TrafficStats.UNSUPPORTED.toLong()
@@ -53,6 +65,7 @@ class SystemStatsReader(context: Context) {
 
     @Synchronized
     fun read(): SystemStats {
+        val battery = batteryIntent()
         val storage = readStorage()
         val memory = readMemory()
 
@@ -76,7 +89,9 @@ class SystemStatsReader(context: Context) {
             network = readNetworkType(),
             rxPerSec = rxSpeed,
             txPerSec = txSpeed,
-            batteryTempC = readBatteryTemperature()
+            batteryTempC = batteryCelsius(battery?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0),
+            charging = battery?.let { it.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) != 0 },
+            thermalStatus = readThermalStatus()
         )
     }
 
