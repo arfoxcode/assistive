@@ -113,6 +113,7 @@ class FloatingButtonService : Service() {
         super.onCreate()
         isRunning = true
         settings = SettingsRepository(this)
+        isButtonHidden = settings.buttonHidden
         settings.prefs.registerOnSharedPreferenceChangeListener(prefsListener)
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
@@ -133,8 +134,14 @@ class FloatingButtonService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_STOP    -> { isUserStopped = true; stopSelf(); return START_NOT_STICKY }
-            ACTION_RESTART -> { }
+            ACTION_STOP -> {
+                isUserStopped = true
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_HIDE_BUTTON -> setButtonHidden(true)
+            ACTION_SHOW_BUTTON -> setButtonHidden(false)
+            ACTION_RESTART -> Unit
         }
         return START_STICKY
     }
@@ -220,11 +227,14 @@ class FloatingButtonService : Service() {
         }
 
         windowManager.addView(floatingView, params)
-        floatingView.alpha = settings.opacity
+        floatingView.alpha = if (isButtonHidden) 0f else settings.opacity
+        floatingView.visibility = if (isButtonHidden) View.GONE else View.VISIBLE
         floatingView.setOnTouchListener(::onTouch)
 
-        // Mulai animasi idle setelah view ter-attach
-        floatingView.post { startIdleAnimation() }
+        // Jangan hidupkan kembali tombol yang sengaja disembunyikan.
+        floatingView.post {
+            if (!isButtonHidden) startIdleAnimation()
+        }
     }
 
     // ── Build button view — gradient + icon support ───────────────────────────
@@ -1047,16 +1057,39 @@ class FloatingButtonService : Service() {
     private fun dpToPx(dp: Int): Int = (dp * resources.displayMetrics.density).toInt()
 
     private fun toggleHideButton() {
-        isButtonHidden = !isButtonHidden
-        if (isButtonHidden) {
-            stopIdleAnimation()
-            floatingView.animate().alpha(0f).setDuration(300).withEndAction {
-                floatingView.visibility = View.GONE
-                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                    if (isButtonHidden) { isButtonHidden = false; floatingView.visibility = View.VISIBLE; floatingView.animate().alpha(settings.opacity).setDuration(300).withEndAction { startIdleAnimation() }.start() }
-                }, HIDE_RESTORE_MS)
-            }.start()
-        } else { floatingView.visibility = View.VISIBLE; floatingView.animate().alpha(settings.opacity).setDuration(300).withEndAction { startIdleAnimation() }.start() }
+        setButtonHidden(!isButtonHidden)
+    }
+
+    private fun setButtonHidden(hidden: Boolean) {
+        isButtonHidden = hidden
+        settings.buttonHidden = hidden
+        if (::floatingView.isInitialized) {
+            floatingView.animate().cancel()
+            if (hidden) {
+                stopIdleAnimation()
+                floatingView.animate()
+                    .alpha(0f)
+                    .setDuration(220)
+                    .withEndAction {
+                        if (isButtonHidden) floatingView.visibility = View.GONE
+                    }
+                    .start()
+            } else {
+                floatingView.visibility = View.VISIBLE
+                floatingView.alpha = 0f
+                floatingView.animate()
+                    .alpha(settings.opacity)
+                    .setDuration(220)
+                    .withEndAction { if (!isButtonHidden) startIdleAnimation() }
+                    .start()
+            }
+        }
+        updateForegroundNotification()
+    }
+
+    private fun updateForegroundNotification() {
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.notify(NOTIFICATION_ID, buildNotification())
     }
 
     private fun toggleFlashlight() {
@@ -1239,12 +1272,24 @@ class FloatingButtonService : Service() {
 
     private fun buildNotification(): Notification {
         val openIntent = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val stopIntent = PendingIntent.getService(this, 1, Intent(this, FloatingButtonService::class.java).apply { action = ACTION_STOP }, PendingIntent.FLAG_IMMUTABLE)
+        val stopIntent = PendingIntent.getService(
+            this, 1,
+            Intent(this, FloatingButtonService::class.java).apply { action = ACTION_STOP },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val visibilityAction = if (isButtonHidden) ACTION_SHOW_BUTTON else ACTION_HIDE_BUTTON
+        val visibilityLabel = if (isButtonHidden) R.string.action_show_button else R.string.action_hide_button
+        val visibilityIntent = PendingIntent.getService(
+            this, 2,
+            Intent(this, FloatingButtonService::class.java).apply { action = visibilityAction },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(getString(R.string.notification_title))
             .setContentText(getString(R.string.notification_text))
             .setSmallIcon(R.drawable.ic_floating_button)
             .setContentIntent(openIntent)
+            .addAction(0, getString(visibilityLabel), visibilityIntent)
             .addAction(0, getString(R.string.action_stop), stopIntent)
             .setOngoing(true).build()
     }
@@ -1253,7 +1298,9 @@ class FloatingButtonService : Service() {
         var isRunning = false
             private set
 
-        const val ACTION_STOP    = "arfoxcode.joaohouto.assistivemenutool.STOP"
+        const val ACTION_STOP = "arfoxcode.joaohouto.assistivemenutool.STOP"
+        const val ACTION_HIDE_BUTTON = "arfoxcode.joaohouto.assistivemenutool.HIDE_BUTTON"
+        const val ACTION_SHOW_BUTTON = "arfoxcode.joaohouto.assistivemenutool.SHOW_BUTTON"
         const val ACTION_RESTART = "arfoxcode.joaohouto.assistivemenutool.RESTART"
 
         fun notifyAccessibilityDisconnected() {}
@@ -1272,7 +1319,6 @@ class FloatingButtonService : Service() {
         private const val LONG_PRESS_MS         = 500L
         private const val DOUBLE_TAP_MS         = 280L
         private val SINGLE_TAP_TOKEN            = Any()
-        private const val HIDE_RESTORE_MS       = 5000L
         private const val RESTART_DELAY_MS      = 1_000L
         private const val RESTART_REQUEST_CODE  = 9001
     }
