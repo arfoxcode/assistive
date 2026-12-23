@@ -91,6 +91,8 @@ class FloatingButtonService : Service() {
             SettingsRepository.KEY_ICON_PRESET,
             SettingsRepository.KEY_ICON_CUSTOM_PATH,
             SettingsRepository.KEY_ANIMATION_STYLE -> rebuildButton()
+            SettingsRepository.KEY_ROTATION_DIRECTION,
+            SettingsRepository.KEY_ROTATION_SPEED -> startIdleAnimation()
         }
     }
 
@@ -228,41 +230,75 @@ class FloatingButtonService : Service() {
     // ── Build button view — gradient + icon support ───────────────────────────
 
     private fun buildButtonView(sizePx: Int): View {
-        val shape         = settings.buttonShape
-        val outerColor    = settings.outerColor
+        val shape = settings.buttonShape
         val borderEnabled = settings.borderEnabled
-        val borderColor   = settings.borderColor
+        val borderColor = settings.borderColor
         val borderWidthPx = dpToPx(settings.borderWidthDp)
-
         val cornerRadius = when (shape) {
-            SettingsRepository.SHAPE_CIRCLE       -> sizePx / 2f
+            SettingsRepository.SHAPE_CIRCLE -> sizePx / 2f
             SettingsRepository.SHAPE_ROUNDED_RECT -> sizePx * 0.28f
-            else                                   -> sizePx / 2f
+            else -> sizePx / 2f
         }
 
-        // Container utama — background akan diganti dengan custom drawable
         val container = FrameLayout(this).apply {
             elevation = dpToPx(6).toFloat()
         }
 
-        // Background: gradient atau solid
-        val background = if (settings.gradientEnabled) {
-            buildGradientDrawable(sizePx, cornerRadius, outerColor,
-                settings.gradientColor2, settings.gradientType,
-                borderEnabled, borderColor, borderWidthPx)
-        } else {
-            GradientDrawable().apply {
-                this.shape = GradientDrawable.RECTANGLE
-                setColor(outerColor)
-                setCornerRadius(cornerRadius)
-                if (borderEnabled) setStroke(borderWidthPx, borderColor)
+        if (settings.iconMode == SettingsRepository.ICON_MODE_CUSTOM) {
+            // Custom image is the complete floating button surface. No inner
+            // background, icon padding, tint, or decorative layer is applied.
+            val clipShape = GradientDrawable().apply {
+                this.shape = if (shape == SettingsRepository.SHAPE_ROUNDED_RECT)
+                    GradientDrawable.RECTANGLE else GradientDrawable.OVAL
+                setColor(Color.TRANSPARENT)
+                if (this.shape == GradientDrawable.RECTANGLE) setCornerRadius(cornerRadius)
             }
-        }
-        container.background = background
+            val imageView = ImageView(this).apply {
+                val path = settings.iconCustomPath
+                if (path.isNotEmpty()) {
+                    try {
+                        val bitmap = BitmapFactory.decodeFile(path)
+                        if (bitmap != null) setImageBitmap(bitmap)
+                    } catch (_: Exception) {
+                        setImageDrawable(null)
+                    }
+                }
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                background = clipShape
+                clipToOutline = true
+                layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+            }
+            container.addView(imageView)
 
-        // Icon tengah
-        val iconView = buildIconView(sizePx)
-        container.addView(iconView)
+            // The border is the only layer allowed above a custom image.
+            if (borderEnabled && borderWidthPx > 0) {
+                val border = GradientDrawable().apply {
+                    this.shape = if (shape == SettingsRepository.SHAPE_ROUNDED_RECT)
+                        GradientDrawable.RECTANGLE else GradientDrawable.OVAL
+                    setColor(Color.TRANSPARENT)
+                    if (this.shape == GradientDrawable.RECTANGLE) setCornerRadius(cornerRadius)
+                    setStroke(borderWidthPx, borderColor)
+                }
+                container.foreground = border
+            }
+        } else {
+            val background = if (settings.gradientEnabled) {
+                buildGradientDrawable(
+                    sizePx, cornerRadius, settings.outerColor,
+                    settings.gradientColor2, settings.gradientType,
+                    borderEnabled, borderColor, borderWidthPx
+                )
+            } else {
+                GradientDrawable().apply {
+                    this.shape = GradientDrawable.RECTANGLE
+                    setColor(settings.outerColor)
+                    setCornerRadius(cornerRadius)
+                    if (borderEnabled) setStroke(borderWidthPx, borderColor)
+                }
+            }
+            container.background = background
+            container.addView(buildIconView(sizePx))
+        }
 
         return container
     }
@@ -486,6 +522,19 @@ class FloatingButtonService : Service() {
                 }
             }
 
+            SettingsRepository.ANIM_ROTATE -> {
+                val direction = if (settings.rotationDirection == SettingsRepository.ROTATION_LEFT) -1f else 1f
+                val speed = settings.rotationSpeed.coerceIn(1, 10)
+                android.animation.ObjectAnimator.ofFloat(
+                    floatingView, View.ROTATION, 0f, direction * 360f
+                ).apply {
+                    duration = 12000L / speed
+                    repeatCount = ValueAnimator.INFINITE
+                    interpolator = android.view.animation.LinearInterpolator()
+                    start()
+                }
+            }
+
             else -> null // ANIM_NONE — tidak ada animasi
         }
     }
@@ -500,6 +549,7 @@ class FloatingButtonService : Service() {
             floatingView.translationY = 0f
             floatingView.alpha       = settings.opacity
             floatingView.elevation   = dpToPx(6).toFloat()
+            floatingView.rotation    = 0f
         }
     }
 
@@ -940,11 +990,16 @@ class FloatingButtonService : Service() {
         val overlay = FrameLayout(this)
         val dim = View(this).apply { setBackgroundColor(Color.argb(110, 0, 0, 0)); setOnClickListener { hideFavorites() }; layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT) }
         val slots = settings.favoriteSlots
-        val bg = GradientDrawable().apply { shape = GradientDrawable.RECTANGLE; cornerRadius = dpToPx(20).toFloat(); setColor(Color.argb(235, 28, 28, 30)) }
-        val panel = FrameLayout(this).apply { background = bg; val p = dpToPx(12); setPadding(p, p, p, p) }
-        panel.addView(buildFavoritesGrid(slots))
+        val theme = resolveTheme()
+        val bg: android.graphics.drawable.Drawable = when (theme.style) {
+            MenuStyle.CLASSIC -> roundedRect(dpToPx(22).toFloat(), theme.panelBg)
+            MenuStyle.MODERN -> roundedRect(dpToPx(28).toFloat(), theme.panelBg)
+            MenuStyle.CYBER -> ChamferDrawable(dpToPx(14).toFloat(), theme.panelBg, theme.accent, dpToPx(1).toFloat() * 1.5f)
+        }
+        val panel = FrameLayout(this).apply { background = bg; elevation = if (theme.style == MenuStyle.CYBER) 0f else dpToPx(12).toFloat(); val p = dpToPx(if (theme.style == MenuStyle.MODERN) 14 else 12); setPadding(p, p, p, p) }
+        panel.addView(buildFavoritesGrid(slots, theme))
         val closeBtn = TextView(this).apply {
-            text = "✕"; textSize = 16f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            text = "✕"; textSize = 16f; setTextColor(theme.textColor); gravity = Gravity.CENTER
             val sz = dpToPx(32)
             layoutParams = FrameLayout.LayoutParams(sz, sz, Gravity.TOP or Gravity.END).also { it.setMargins(0, dpToPx(-4), dpToPx(-4), 0) }
             setOnClickListener { hideFavorites() }
@@ -955,7 +1010,7 @@ class FloatingButtonService : Service() {
         return overlay
     }
 
-    private fun buildFavoritesGrid(slots: List<AppShortcut>): View {
+    private fun buildFavoritesGrid(slots: List<AppShortcut>, theme: MenuTheme): View {
         val cellPx = dpToPx(MENU_ITEM_SIZE_DP); val cols = 3; val rows = 3
         val occupied = Array(rows) { BooleanArray(cols) }
         val grid = android.widget.RelativeLayout(this).apply { layoutParams = LinearLayout.LayoutParams(cellPx * cols, cellPx * cols) }
@@ -967,7 +1022,7 @@ class FloatingButtonService : Service() {
                 val span = slot.tileSize.coerceIn(1, minOf(3, cols - col, rows - row))
                 for (r in row until row + span) for (c in col until col + span) if (r < rows && c < cols) occupied[r][c] = true
                 val tilePx = cellPx * span
-                val tileView = buildFavoriteTile(slot, tilePx)
+                val tileView = buildFavoriteTile(slot, tilePx, theme)
                 tileView.layoutParams = android.widget.RelativeLayout.LayoutParams(tilePx, tilePx).apply { leftMargin = col * cellPx; topMargin = row * cellPx }
                 grid.addView(tileView)
             }
@@ -975,7 +1030,7 @@ class FloatingButtonService : Service() {
         return grid
     }
 
-    private fun buildFavoriteTile(shortcut: AppShortcut, sizePx: Int): View {
+    private fun buildFavoriteTile(shortcut: AppShortcut, sizePx: Int, theme: MenuTheme): View {
         val iconSize = (sizePx * 0.52f).toInt(); val margin = dpToPx(4)
         val icon = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
@@ -986,11 +1041,17 @@ class FloatingButtonService : Service() {
         val label = TextView(this).apply {
             text = if (!shortcut.isEmpty) shortcut.label ?: shortcut.packageName?.let { getAppLabel(it) } ?: "" else ""
             textSize = if (sizePx > dpToPx(MENU_ITEM_SIZE_DP)) 12f else 10f
-            setTextColor(Color.WHITE); gravity = Gravity.CENTER; maxLines = 1
+            setTextColor(theme.textColor); gravity = Gravity.CENTER; maxLines = 1
+            if (theme.style == MenuStyle.CYBER) setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).also { it.gravity = Gravity.CENTER_HORIZONTAL; it.topMargin = dpToPx(4) }
         }
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(margin, margin, margin, margin)
+            background = when (theme.style) {
+                MenuStyle.CLASSIC -> rippleOver(roundedRect(dpToPx(16).toFloat(), theme.tileBg), roundedRect(dpToPx(16).toFloat(), Color.WHITE), theme.accent)
+                MenuStyle.MODERN -> rippleOver(roundedRect(dpToPx(22).toFloat(), theme.tileBg), roundedRect(dpToPx(22).toFloat(), Color.WHITE), theme.accent)
+                MenuStyle.CYBER -> rippleOver(ChamferDrawable(dpToPx(8).toFloat(), theme.tileBg, theme.accent, dpToPx(1).toFloat()), ChamferDrawable(dpToPx(8).toFloat(), Color.WHITE), theme.accent)
+            }
             addView(icon); addView(label)
             setOnClickListener { if (!shortcut.isEmpty) { hideFavorites(); hideMenu(); launchApp(shortcut.packageName) } }
         }
@@ -1151,9 +1212,14 @@ class FloatingButtonService : Service() {
     private fun buildSystemPanelView(): FrameLayout {
         val overlay = FrameLayout(this)
         val dim = View(this).apply { setBackgroundColor(Color.argb(110, 0, 0, 0)); setOnClickListener { hideSystemPanel() }; layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT) }
-        val bg = GradientDrawable().apply { shape = GradientDrawable.RECTANGLE; cornerRadius = dpToPx(28).toFloat(); setColor(Color.argb(245, 22, 22, 26)) }
+        val theme = resolveTheme()
+        val bg: android.graphics.drawable.Drawable = when (theme.style) {
+            MenuStyle.CLASSIC -> roundedRect(dpToPx(22).toFloat(), theme.panelBg)
+            MenuStyle.MODERN -> roundedRect(dpToPx(28).toFloat(), theme.panelBg)
+            MenuStyle.CYBER -> ChamferDrawable(dpToPx(14).toFloat(), theme.panelBg, theme.accent, dpToPx(1).toFloat() * 1.5f)
+        }
         val cellPx = dpToPx(84); val gapPx = dpToPx(8); val padPx = dpToPx(14); val cols = 3; val totalPx = cellPx * cols + gapPx * (cols - 1)
-        val panel = FrameLayout(this).apply { background = bg; elevation = dpToPx(12).toFloat(); setPadding(padPx, padPx, padPx, padPx); layoutParams = FrameLayout.LayoutParams(totalPx + padPx * 2, WRAP_CONTENT, Gravity.CENTER) }
+        val panel = FrameLayout(this).apply { background = bg; elevation = if (theme.style == MenuStyle.CYBER) 0f else dpToPx(12).toFloat(); setPadding(padPx, padPx, padPx, padPx); layoutParams = FrameLayout.LayoutParams(totalPx + padPx * 2, WRAP_CONTENT, Gravity.CENTER) }
         data class SysTile(val iconRes: Int, val label: String, val action: () -> Unit)
         val tiles = listOf(
             SysTile(R.drawable.ic_wifi, getString(R.string.panel_wifi)) { hideSystemPanel(); openWifiPanel() },
@@ -1169,13 +1235,21 @@ class FloatingButtonService : Service() {
         val grid = android.widget.RelativeLayout(this).apply { layoutParams = LinearLayout.LayoutParams(totalPx, cellPx * 3 + gapPx * 2) }
         tiles.forEachIndexed { idx, tile ->
             val row = idx / cols; val col = idx % cols
-            val iconContBg = GradientDrawable().apply { shape = GradientDrawable.RECTANGLE; cornerRadius = dpToPx(12).toFloat(); setColor(Color.argb(70, 255, 255, 255)) }
-            val tileBg = GradientDrawable().apply { shape = GradientDrawable.RECTANGLE; cornerRadius = dpToPx(18).toFloat(); setColor(Color.argb(80, 255, 255, 255)) }
+            val iconContBg: android.graphics.drawable.Drawable = when (theme.style) {
+                MenuStyle.CLASSIC -> roundedRect(dpToPx(12).toFloat(), theme.tileContBg)
+                MenuStyle.MODERN -> GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(theme.tileContBg) }
+                MenuStyle.CYBER -> ChamferDrawable(dpToPx(5).toFloat(), theme.tileContBg, theme.accent, dpToPx(1).toFloat())
+            }
+            val tileBg: android.graphics.drawable.Drawable = when (theme.style) {
+                MenuStyle.CLASSIC -> rippleOver(roundedRect(dpToPx(18).toFloat(), theme.tileBg), roundedRect(dpToPx(18).toFloat(), Color.WHITE), theme.accent)
+                MenuStyle.MODERN -> rippleOver(roundedRect(dpToPx(22).toFloat(), theme.tileBg), roundedRect(dpToPx(22).toFloat(), Color.WHITE), theme.accent)
+                MenuStyle.CYBER -> rippleOver(ChamferDrawable(dpToPx(8).toFloat(), theme.tileBg, theme.accent, dpToPx(1).toFloat()), ChamferDrawable(dpToPx(8).toFloat(), Color.WHITE), theme.accent)
+            }
             val iconSize = (cellPx * 0.46f).toInt(); val iconPad = (cellPx * 0.13f).toInt()
             val tileView = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; background = tileBg
-                addView(ImageView(this@FloatingButtonService).apply { setImageResource(tile.iconRes); setColorFilter(Color.WHITE); scaleType = ImageView.ScaleType.CENTER_INSIDE; background = iconContBg; setPadding(iconPad, iconPad, iconPad, iconPad); layoutParams = LinearLayout.LayoutParams(iconSize, iconSize).also { it.gravity = Gravity.CENTER_HORIZONTAL } })
-                addView(TextView(this@FloatingButtonService).apply { text = tile.label; textSize = 10f; setTextColor(Color.WHITE); setTypeface(typeface, android.graphics.Typeface.BOLD); gravity = Gravity.CENTER; maxLines = 1; layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).also { it.gravity = Gravity.CENTER_HORIZONTAL; it.topMargin = dpToPx(5) } })
+                addView(ImageView(this@FloatingButtonService).apply { setImageResource(tile.iconRes); setColorFilter(theme.accent); scaleType = ImageView.ScaleType.CENTER_INSIDE; background = iconContBg; setPadding(iconPad, iconPad, iconPad, iconPad); layoutParams = LinearLayout.LayoutParams(iconSize, iconSize).also { it.gravity = Gravity.CENTER_HORIZONTAL } })
+                addView(TextView(this@FloatingButtonService).apply { text = tile.label; textSize = 10f; setTextColor(theme.textColor); if (theme.style == MenuStyle.CYBER) setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD) else setTypeface(typeface, android.graphics.Typeface.BOLD); gravity = Gravity.CENTER; maxLines = 1; layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).also { it.gravity = Gravity.CENTER_HORIZONTAL; it.topMargin = dpToPx(5) } })
                 setOnClickListener { animate().scaleX(0.88f).scaleY(0.88f).setDuration(70).withEndAction { animate().scaleX(1f).scaleY(1f).setDuration(100).start() }.start(); tile.action() }
             }
             tileView.layoutParams = android.widget.RelativeLayout.LayoutParams(cellPx - dpToPx(4), cellPx - dpToPx(4)).apply { leftMargin = col * (cellPx + gapPx) + dpToPx(2); topMargin = row * (cellPx + gapPx) + dpToPx(2) }

@@ -122,6 +122,14 @@ class SettingsRepository(context: Context) {
         get() = prefs.getString(KEY_ANIMATION_STYLE, ANIM_NONE) ?: ANIM_NONE
         set(value) = prefs.edit().putString(KEY_ANIMATION_STYLE, value).apply()
 
+    var rotationDirection: String
+        get() = prefs.getString(KEY_ROTATION_DIRECTION, ROTATION_RIGHT) ?: ROTATION_RIGHT
+        set(value) = prefs.edit().putString(KEY_ROTATION_DIRECTION, value).apply()
+
+    var rotationSpeed: Int
+        get() = prefs.getInt(KEY_ROTATION_SPEED, DEFAULT_ROTATION_SPEED).coerceIn(1, 10)
+        set(value) = prefs.edit().putInt(KEY_ROTATION_SPEED, value.coerceIn(1, 10)).apply()
+
     // ── System monitor appearance ────────────────────────────────────────────
 
     var systemMonitorTheme: String
@@ -228,10 +236,18 @@ class SettingsRepository(context: Context) {
     // ── Helpers ──────────────────────────────────────────────────────────────
 
     private fun defaultPopupSlots(): List<PopupSlot> {
-        val defaults = listOf(MenuAction.HOME, MenuAction.BACK, MenuAction.RECENTS, MenuAction.LOCK)
-        return List(9) { i ->
-            if (i < defaults.size) PopupSlot.fromAction(defaults[i], i)
-            else PopupSlot.empty(i)
+        // Four aksi utama ditempatkan pada empat arah: atas, kiri, kanan, bawah.
+        // Grid 3×3 memakai indeks 0-based, sehingga posisi 2, 4, 6, 8
+        // pada tampilan bernomor 1-based adalah indeks 1, 3, 5, 7.
+        val defaults = mapOf(
+            1 to MenuAction.HOME,
+            3 to MenuAction.BACK,
+            5 to MenuAction.RECENTS,
+            7 to MenuAction.LOCK
+        )
+        return List(9) { index ->
+            defaults[index]?.let { PopupSlot.fromAction(it, index) }
+                ?: PopupSlot.empty(index)
         }
     }
 
@@ -283,6 +299,8 @@ class SettingsRepository(context: Context) {
 
         // New keys — animation
         const val KEY_ANIMATION_STYLE  = "animation_style"
+        const val KEY_ROTATION_DIRECTION = "rotation_direction"
+        const val KEY_ROTATION_SPEED = "rotation_speed"
 
         // Gradient types
         const val GRADIENT_LINEAR_TB   = "linear_tb"    // top → bottom
@@ -302,6 +320,10 @@ class SettingsRepository(context: Context) {
         const val ANIM_BREATHING = "breathing"
         const val ANIM_BOUNCE    = "bounce"
         const val ANIM_GLOW      = "glow"
+        const val ANIM_ROTATE    = "rotate"
+        const val ROTATION_RIGHT = "right"
+        const val ROTATION_LEFT = "left"
+        const val DEFAULT_ROTATION_SPEED = 4
 
         // Theme
         const val THEME_DARK   = "dark"
