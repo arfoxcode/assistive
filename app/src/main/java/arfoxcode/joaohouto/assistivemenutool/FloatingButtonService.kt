@@ -91,6 +91,8 @@ class FloatingButtonService : Service() {
             SettingsRepository.KEY_ICON_PRESET,
             SettingsRepository.KEY_ICON_CUSTOM_PATH,
             SettingsRepository.KEY_ANIMATION_STYLE -> rebuildButton()
+            SettingsRepository.KEY_ROTATION_DIRECTION,
+            SettingsRepository.KEY_ROTATION_SPEED -> startIdleAnimation()
         }
     }
 
@@ -520,6 +522,19 @@ class FloatingButtonService : Service() {
                 }
             }
 
+            SettingsRepository.ANIM_ROTATE -> {
+                val direction = if (settings.rotationDirection == SettingsRepository.ROTATION_LEFT) -1f else 1f
+                val speed = settings.rotationSpeed.coerceIn(1, 10)
+                android.animation.ObjectAnimator.ofFloat(
+                    floatingView, View.ROTATION, 0f, direction * 360f
+                ).apply {
+                    duration = 12000L / speed
+                    repeatCount = ValueAnimator.INFINITE
+                    interpolator = android.view.animation.LinearInterpolator()
+                    start()
+                }
+            }
+
             else -> null // ANIM_NONE — tidak ada animasi
         }
     }
@@ -534,6 +549,7 @@ class FloatingButtonService : Service() {
             floatingView.translationY = 0f
             floatingView.alpha       = settings.opacity
             floatingView.elevation   = dpToPx(6).toFloat()
+            floatingView.rotation    = 0f
         }
     }
 
