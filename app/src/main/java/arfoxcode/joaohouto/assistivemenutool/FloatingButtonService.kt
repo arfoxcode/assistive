@@ -402,29 +402,6 @@ class FloatingButtonService : Service() {
                 }
             }
 
-            SettingsRepository.ICON_MODE_CUSTOM -> {
-                // Bitmap dari file yang sudah diproses
-                val path = settings.iconCustomPath
-                val iconSizePx = (sizePx * 0.60f).toInt()
-                ImageView(this).apply {
-                    if (path.isNotEmpty()) {
-                        try {
-                            val bmp = decodeSampledBitmap(path, sizePx)
-                            if (bmp != null) setImageBitmap(bmp)
-                            else setDefaultDot(innerColor, sizePx)
-                        } catch (_: Exception) {
-                            setDefaultDot(innerColor, sizePx)
-                        }
-                    } else {
-                        setDefaultDot(innerColor, sizePx)
-                    }
-                    scaleType = ImageView.ScaleType.CENTER_CROP
-                    layoutParams = FrameLayout.LayoutParams(iconSizePx, iconSizePx, Gravity.CENTER).apply {
-                        // Clip agar tetap bulat
-                    }
-                }
-            }
-
             else -> {
                 // DOT — perilaku asli: titik bulat kecil
                 val innerBg = GradientDrawable().apply {
@@ -438,16 +415,6 @@ class FloatingButtonService : Service() {
                 }
             }
         }
-    }
-
-    /** Set ImageView ke dot default jika load bitmap gagal */
-    private fun ImageView.setDefaultDot(color: Int, sizePx: Int) {
-        val dotSize = (sizePx * 0.38f).toInt()
-        val bmp = Bitmap.createBitmap(dotSize, dotSize, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
-        c.drawOval(android.graphics.RectF(0f, 0f, dotSize.toFloat(), dotSize.toFloat()), p)
-        setImageBitmap(bmp)
     }
 
     // ── Idle animation system ─────────────────────────────────────────────────
