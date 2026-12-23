@@ -1107,17 +1107,21 @@ class FloatingButtonService : Service() {
     private fun toggleSystemMonitor() {
         val current = systemMonitorOverlay
         if (current?.isShowing() == true) {
-            current.dismiss()
-            systemMonitorOverlay = null
-            settings.systemMonitorEnabled = false
+            closeSystemMonitor()
         } else {
             showSystemMonitor()
         }
     }
 
+    private fun closeSystemMonitor() {
+        systemMonitorOverlay?.dismiss()
+        systemMonitorOverlay = null
+        settings.systemMonitorEnabled = false
+    }
+
     private fun showSystemMonitor() {
         try {
-            val overlay = SystemMonitorOverlay(this, windowManager, settings)
+            val overlay = SystemMonitorOverlay(this, windowManager, settings, onClose = ::closeSystemMonitor)
             overlay.show()
             systemMonitorOverlay = overlay
             settings.systemMonitorEnabled = true

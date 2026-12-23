@@ -39,8 +39,8 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
 private val PREVIEW_STATS = SystemStats(
-    storageUsed = 62, storageTotal = 100,
-    ramUsed = 48, ramTotal = 100,
+    storageUsed = 79_000_000_000, storageTotal = 128_000_000_000,
+    ramUsed = 3_100_000_000, ramTotal = 6_442_450_944,
     network = NetworkType.WIFI,
     rxPerSec = 1_258_291, txPerSec = 204_800
 )
