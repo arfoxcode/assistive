@@ -43,6 +43,11 @@ jobs:
         with:
           ref: refs/tags/${{ steps.tag.outputs.name }}
 
+      - name: Pastikan catatan rilis ada
+        env:
+          TAG: ${{ steps.tag.outputs.name }}
+        run: test -s "release-notes/${TAG}.md" || { echo "::error::Buat release-notes/${TAG}.md dulu"; exit 1; }
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -108,21 +113,7 @@ jobs:
         with:
           tag_name: ${{ steps.tag.outputs.name }}
           name: Assistive Menu Tool ${{ steps.tag.outputs.name }}
-          body: |
-            ## Assistive Menu Tool ${{ steps.tag.outputs.name }}
-
-            ### Download
-            - **APK**: install langsung di Android (sideload)
-            - **AAB**: untuk upload ke Google Play
-
-            ### Changelog v2.95
-            - Gradient background tombol (Linear 4 arah + Radial)
-            - 15 preset icon bawaan (bintang, petir, hati, roket, dll)
-            - Custom icon — upload gambar dari galeri (256×256px)
-            - Animasi idle tombol: Pulse, Breathing, Bounce, Glow
-
-            ### Verifikasi APK
-            `sha256sum assistive-menu-tool-${{ steps.tag.outputs.name }}.apk`
+          body_path: release-notes/${{ steps.tag.outputs.name }}.md
           draft: false
           prerelease: false
           overwrite_files: true
