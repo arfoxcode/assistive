@@ -146,7 +146,6 @@ The exact actions available can depend on Android version and granted permission
 - Choose a **menu style** (Classic, Cyber, or Modern) with an optional accent color.
 - Assign a system action or an app shortcut to a slot.
 - Keep up to **9 favorite apps** for quick launching.
-- Choose supported favorite tile sizes: 1×1, 2×2, and 3×3.
 - Use the System Panel for quick controls such as Wi-Fi, mobile data, Bluetooth, airplane mode, sound mode, flashlight, and volume.
 
 ## Reliability
@@ -233,6 +232,10 @@ Release builds can be generated with:
 ```
 
 Configure signing credentials using the repository's supported local keystore properties or CI environment variables before producing a signed release.
+
+## Support
+
+The app is free and has no ads. If it helps you, you can [support the developer on Ko-fi](https://ko-fi.com/arfoxcode).
 
 ## Contributing
 

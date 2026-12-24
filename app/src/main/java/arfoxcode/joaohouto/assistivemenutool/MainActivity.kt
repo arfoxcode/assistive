@@ -323,6 +323,7 @@ private fun MainScreen(
                     }
                     Spacer(Modifier.height(24.dp))
                 }
+                item { SupportCard() }
             }
 
             1 -> LazyColumn(

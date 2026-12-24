@@ -252,4 +252,15 @@
     <string name="notification_hide_button">Hide floating button</string>
     <string name="notification_show_button">Show floating button</string>
     <string name="action_back_short">Back</string>
+    <string name="monitor_battery_temp">Battery temp</string>
+    <string name="monitor_temp_normal">Normal</string>
+    <string name="monitor_temp_warm">Warm</string>
+    <string name="monitor_temp_hot">Hot</string>
+    <string name="monitor_charging">Charging</string>
+    <string name="monitor_on_battery">On battery</string>
+    <string name="monitor_thermal_ok">No throttling</string>
+    <string name="monitor_thermal_throttled">Throttling</string>
+    <string name="support_title">Support the developer</string>
+    <string name="support_message">This app is free and has no ads. If it helps you, you can buy me a coffee.</string>
+    <string name="support_button">Support on Ko-fi</string>
 </resources>
