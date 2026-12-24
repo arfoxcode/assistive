@@ -86,3 +86,27 @@ internal fun shouldDock(startScale: Float, dx: Float, dy: Float, startWidth: Int
     val size = startWidth + startHeight
     return size > 0 && startScale * (1f + (dx + dy) / size) < MONITOR_SCALE_MIN - 0.15f
 }
+
+internal const val BATTERY_HOT_C = 42f
+
+/** Android melaporkan suhu dalam persepuluh derajat; 0 atau nilai tak wajar = tidak tersedia. */
+internal fun batteryCelsius(tenths: Int): Float? =
+    if (tenths == 0 || tenths < -400 || tenths > 1000) null else tenths / 10f
+
+internal fun formatTemperature(celsius: Float?, locale: Locale = Locale.getDefault()): String =
+    if (celsius == null) "--" else String.format(locale, "%.1f \u00B0C", celsius)
+
+internal const val BATTERY_WARM_C = 38f
+
+internal enum class TempLevel { NORMAL, WARM, HOT }
+
+internal fun temperatureLevel(celsius: Float): TempLevel = when {
+    celsius >= BATTERY_HOT_C -> TempLevel.HOT
+    celsius >= BATTERY_WARM_C -> TempLevel.WARM
+    else -> TempLevel.NORMAL
+}
+
+/** Rentang (min, max) setelah satu pembacaan; pembacaan kosong tidak mengubah apa pun. */
+internal fun updateRange(min: Float?, max: Float?, value: Float?): Pair<Float?, Float?> =
+    if (value == null) min to max
+    else minOf(min ?: value, value) to maxOf(max ?: value, value)

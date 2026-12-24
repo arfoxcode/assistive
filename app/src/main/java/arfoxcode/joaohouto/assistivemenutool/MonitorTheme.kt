@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -217,31 +218,41 @@ private fun pct(value: Int?) = if (value == null) "--%" else "$value%"
 @Composable
 fun MonitorDockTab(stats: SystemStats, style: MonitorStyle, right: Boolean) {
     val colors = palette(style)
-    val corner = if (style.theme == MonitorTheme.CYBER) 4.dp else 12.dp
+    val corner = if (style.theme == MonitorTheme.CYBER) 6.dp else 16.dp
     val shape = if (right) RoundedCornerShape(topStart = corner, bottomStart = corner)
     else RoundedCornerShape(topEnd = corner, bottomEnd = corner)
-    // Padding transparan memperlebar area sentuh tanpa memperbesar tampilan.
-    Box(Modifier.padding(start = if (right) 10.dp else 0.dp, end = if (right) 0.dp else 10.dp)) {
-        Row(
-            modifier = Modifier
-                .clip(shape)
-                .background(colors.background.copy(alpha = 0.55f))
-                .padding(horizontal = 4.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            DockMeter(percentOrNull(stats.storageUsed, stats.storageTotal), colors.accent, colors.track)
-            DockMeter(percentOrNull(stats.ramUsed, stats.ramTotal), colors.secondary, colors.track)
+    val font = if (style.theme == MonitorTheme.CYBER) FontFamily.Monospace else FontFamily.Default
+    val temp = stats.batteryTempC
+    Column(
+        // Lebar tetap supaya tab tidak bergoyang saat angka berubah.
+        modifier = Modifier
+            .width(48.dp)
+            .clip(shape)
+            .background(colors.background.copy(alpha = 0.8f))
+            .padding(vertical = 9.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        DockItem(style, MonitorIconKind.STORAGE, pct(percentOrNull(stats.storageUsed, stats.storageTotal)), colors.accent, colors.foreground, font)
+        DockItem(style, MonitorIconKind.RAM, pct(percentOrNull(stats.ramUsed, stats.ramTotal)), colors.secondary, colors.foreground, font)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("BAT", color = colors.muted, fontFamily = font, fontSize = 8.sp)
+            Text(
+                if (temp == null) "--" else "${temp.roundToInt()}\u00B0C",
+                color = levelColor(temp?.let { temperatureLevel(it) }, colors),
+                fontFamily = font, fontSize = 13.sp, fontWeight = FontWeight.Bold
+            )
         }
     }
 }
 
 @Composable
-private fun DockMeter(value: Int?, color: Color, track: Color) {
-    Box(
-        modifier = Modifier.size(width = 3.dp, height = 34.dp).clip(RoundedCornerShape(2.dp)).background(track),
-        contentAlignment = Alignment.BottomCenter
-    ) {
-        Box(Modifier.size(width = 3.dp, height = 34.dp * ((value ?: 0).coerceIn(0, 100) / 100f)).background(color))
+private fun DockItem(
+    style: MonitorStyle, kind: MonitorIconKind, value: String, tint: Color, text: Color, font: FontFamily
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        MonitorIcon(style, kind, tint, 14.dp)
+        Text(value, color = text, fontFamily = font, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -257,6 +268,7 @@ private fun ClassicMonitor(
     ) {
         ClassicRow(style, MonitorIconKind.STORAGE, stringResource(R.string.monitor_storage), storageText(stats), pct(storage), colors)
         ClassicRow(style, MonitorIconKind.RAM, stringResource(R.string.monitor_ram), ramText(stats), pct(ram), colors)
+        TemperatureLine(stringResource(R.string.monitor_battery_temp), stats, colors, FontFamily.Default)
         Row(verticalAlignment = Alignment.CenterVertically) {
             MonitorIcon(style, MonitorIconKind.NETWORK, colors.accent)
             Spacer(Modifier.size(9.dp))
@@ -295,6 +307,7 @@ private fun CyberMonitor(
         CyberDetail(storageText(stats), colors)
         CyberBar(style, MonitorIconKind.RAM, "RAM", ram, colors.secondary, colors)
         CyberDetail(ramText(stats), colors)
+        TemperatureLine("TMP BAT", stats, colors, FontFamily.Monospace)
         Row(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
@@ -358,6 +371,7 @@ private fun ModernMonitor(
                 Text("NET", color = colors.muted, fontSize = 9.sp)
             }
         }
+        TemperatureLine(stringResource(R.string.monitor_battery_temp), stats, colors, FontFamily.Default)
         Text(
             "↓ ${formatRate(stats.rxPerSec)}  ↑ ${formatRate(stats.txPerSec)}",
             color = colors.muted,
@@ -405,6 +419,45 @@ private fun ramText(stats: SystemStats) =
 @Composable
 private fun CyberDetail(text: String, colors: MonitorPalette) {
     Text(text, color = colors.muted, fontFamily = FontFamily.Monospace, fontSize = 9.sp)
+}
+
+@Composable
+private fun TemperatureLine(label: String, stats: SystemStats, colors: MonitorPalette, font: FontFamily) {
+    val celsius = stats.batteryTempC
+    val level = celsius?.let { temperatureLevel(it) }
+    val levelText = when (level) {
+        TempLevel.NORMAL -> stringResource(R.string.monitor_temp_normal)
+        TempLevel.WARM -> stringResource(R.string.monitor_temp_warm)
+        TempLevel.HOT -> stringResource(R.string.monitor_temp_hot)
+        null -> "--"
+    }
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, color = colors.muted, fontFamily = font, fontSize = 11.sp)
+            Text(
+                "${formatTemperature(celsius)} \u00B7 $levelText",
+                color = levelColor(level, colors), fontFamily = font, fontSize = 11.sp, fontWeight = FontWeight.SemiBold
+            )
+        }
+        Text(
+            "Min ${formatTemperature(stats.batteryMinC)}  \u00B7  Max ${formatTemperature(stats.batteryMaxC)}",
+            color = colors.muted, fontFamily = font, fontSize = 9.sp
+        )
+        val power = stats.charging?.let {
+            stringResource(if (it) R.string.monitor_charging else R.string.monitor_on_battery)
+        }
+        val thermal = stats.thermalStatus?.let {
+            stringResource(if (it == 0) R.string.monitor_thermal_ok else R.string.monitor_thermal_throttled)
+        }
+        val info = listOfNotNull(power, thermal).joinToString("  \u00B7  ")
+        if (info.isNotEmpty()) Text(info, color = colors.muted, fontFamily = font, fontSize = 9.sp)
+    }
+}
+
+private fun levelColor(level: TempLevel?, colors: MonitorPalette): Color = when (level) {
+    TempLevel.HOT -> Color(0xFFFF6B57)
+    TempLevel.WARM -> Color(0xFFFFB547)
+    else -> colors.foreground
 }
 
 // ── Teks jaringan ───────────────────────────────────────────────────────────

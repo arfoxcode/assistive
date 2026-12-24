@@ -70,4 +70,24 @@ class MonitorFormatTest {
         assertEquals(MONITOR_SCALE_MIN, scaleFromDrag(1f, -500f, -500f, 200, 100), 0f)
         assertEquals(1f, scaleFromDrag(1f, 40f, 40f, 0, 0), 0f)
     }
+
+    @Test fun batteryTemperature() {
+        assertEquals(36.5f, batteryCelsius(365)!!, 0.001f)
+        assertNull(batteryCelsius(0))
+        assertNull(batteryCelsius(5000))
+        assertEquals("36.5 \u00B0C", formatTemperature(36.5f, us))
+        assertEquals("--", formatTemperature(null, us))
+    }
+
+    @Test fun temperatureLevels() {
+        assertEquals(TempLevel.NORMAL, temperatureLevel(37.9f))
+        assertEquals(TempLevel.WARM, temperatureLevel(38f))
+        assertEquals(TempLevel.HOT, temperatureLevel(42f))
+    }
+
+    @Test fun temperatureRange() {
+        assertEquals(36f to 36f, updateRange(null, null, 36f))
+        assertEquals(35f to 39f, updateRange(36f, 39f, 35f))
+        assertEquals(36f to 39f, updateRange(36f, 39f, null))
+    }
 }

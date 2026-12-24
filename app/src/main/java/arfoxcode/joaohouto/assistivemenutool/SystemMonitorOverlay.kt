@@ -44,6 +44,16 @@ class SystemMonitorOverlay(
     private val owner = OverlayOwner()
 
     private var reader = SystemStatsReader(appContext)
+    private var minTemp: Float? = null
+    private var maxTemp: Float? = null
+
+    private fun readStats(): SystemStats {
+        val next = reader.read()
+        val (min, max) = updateRange(minTemp, maxTemp, next.batteryTempC)
+        minTemp = min
+        maxTemp = max
+        return next.copy(batteryMinC = min, batteryMaxC = max)
+    }
 
     private var stats by mutableStateOf(EMPTY_STATS)
     private var style by mutableStateOf(resolveMonitorStyle(settings))
@@ -95,7 +105,7 @@ class SystemMonitorOverlay(
     private val updateRunnable = object : Runnable {
         override fun run() {
             if (!isAttached || !isScreenOn) return
-            stats = reader.read()
+            stats = readStats()
             handler.postDelayed(this, UPDATE_INTERVAL_MS)
         }
     }
@@ -130,7 +140,7 @@ class SystemMonitorOverlay(
                     if (isAttached) {
                         // Reader baru: counter lama sudah basi, kecepatan pertama = 0.
                         reader = SystemStatsReader(appContext)
-                        stats = reader.read()
+                        stats = readStats()
                         handler.removeCallbacks(updateRunnable)
                         handler.postDelayed(updateRunnable, UPDATE_INTERVAL_MS)
                     }
@@ -172,7 +182,7 @@ class SystemMonitorOverlay(
             )
             receiverRegistered = true
 
-            stats = reader.read() // baseline awal untuk perhitungan kecepatan jaringan
+            stats = readStats() // baseline awal untuk perhitungan kecepatan jaringan
             handler.postDelayed(updateRunnable, UPDATE_INTERVAL_MS)
             view.post { reposition() }
         } catch (error: Exception) {
