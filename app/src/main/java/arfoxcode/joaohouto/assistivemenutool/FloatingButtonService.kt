@@ -59,6 +59,9 @@ class FloatingButtonService : Service() {
     private var systemPanelView: View? = null
     private var systemMonitorOverlay: SystemMonitorOverlay? = null
     private var volumePanelView: View? = null
+    private val displayPanels by lazy {
+        DisplayPanels(this, windowManager, SystemDisplayControl(this), ::resolveTheme)
+    }
     private var isFlashlightOn = false
     private var isButtonHidden = false
     private var isUserStopped  = false
@@ -164,6 +167,7 @@ class FloatingButtonService : Service() {
             it?.let { v -> try { windowManager.removeView(v) } catch (_: Exception) {} }
         }
         systemPanelView = null; volumePanelView = null
+        if (::windowManager.isInitialized) displayPanels.dismiss()
         favoritesOverlayView = null; menuOverlayView = null
         if (::floatingView.isInitialized) {
             try { windowManager.removeView(floatingView) } catch (_: Exception) {}
@@ -905,6 +909,8 @@ class FloatingButtonService : Service() {
             MenuAction.SYSTEM_PANEL  -> { hideMenu(); showSystemPanel() }
             MenuAction.SYSTEM_MONITOR -> { hideMenu(); toggleSystemMonitor() }
             MenuAction.VOLUME_PANEL  -> { hideMenu(); showVolumePanel() }
+            MenuAction.BRIGHTNESS    -> { hideMenu(); displayPanels.showBrightness() }
+            MenuAction.SCREEN_TIMEOUT -> { hideMenu(); displayPanels.showTimeout() }
             MenuAction.VOLUME_UP     -> { hideMenu(); adjustVolume(AudioManager.ADJUST_RAISE) }
             MenuAction.VOLUME_DOWN   -> { hideMenu(); adjustVolume(AudioManager.ADJUST_LOWER) }
             MenuAction.OPEN_APP      -> { hideMenu(); openApp() }

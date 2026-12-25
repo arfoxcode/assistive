@@ -9,7 +9,8 @@ enum class MenuAction {
     WIFI, CELLULAR, BLUETOOTH,
     SILENT_MODE, VIBRATE_MODE,
     VOLUME_PANEL, SYSTEM_PANEL, SYSTEM_MONITOR,
-    AIRPLANE_MODE;
+    AIRPLANE_MODE,
+    BRIGHTNESS, SCREEN_TIMEOUT;
 
     fun iconRes(): Int = when (this) {
         HOME           -> R.drawable.ic_home
@@ -34,6 +35,8 @@ enum class MenuAction {
         SYSTEM_PANEL   -> R.drawable.ic_system_panel
         SYSTEM_MONITOR -> R.drawable.ic_mon_ram_classic
         AIRPLANE_MODE  -> R.drawable.ic_airplane
+        BRIGHTNESS     -> R.drawable.ic_brightness
+        SCREEN_TIMEOUT -> R.drawable.ic_timeout
     }
 
     fun labelRes(): Int = when (this) {
@@ -59,6 +62,8 @@ enum class MenuAction {
         SYSTEM_PANEL   -> R.string.action_system_panel
         SYSTEM_MONITOR -> R.string.action_system_monitor
         AIRPLANE_MODE  -> R.string.action_airplane_mode
+        BRIGHTNESS     -> R.string.action_brightness
+        SCREEN_TIMEOUT -> R.string.action_screen_timeout
     }
 }
 
@@ -71,6 +76,7 @@ internal val actionCategories: List<Pair<String, List<MenuAction>>> = listOf(
     "Volume" to listOf(MenuAction.VOLUME_UP, MenuAction.VOLUME_DOWN, MenuAction.VOLUME_PANEL),
     "Sound & Mode" to listOf(MenuAction.SILENT_MODE, MenuAction.VIBRATE_MODE),
     "Connectivity" to listOf(MenuAction.WIFI, MenuAction.CELLULAR, MenuAction.BLUETOOTH, MenuAction.AIRPLANE_MODE),
+    "Display" to listOf(MenuAction.BRIGHTNESS, MenuAction.SCREEN_TIMEOUT),
     "Tools" to listOf(
         MenuAction.FLASHLIGHT, MenuAction.NOTIFICATIONS, MenuAction.QUICK_SETTINGS,
         MenuAction.SYSTEM_PANEL, MenuAction.SYSTEM_MONITOR

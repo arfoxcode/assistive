@@ -263,4 +263,6 @@
     <string name="support_title">Support the developer</string>
     <string name="support_message">This app is free and has no ads. If it helps you, you can buy me a coffee.</string>
     <string name="support_button">Support on Ko-fi</string>
+    <string name="action_brightness">Brightness</string>
+    <string name="action_screen_timeout">Screen Timeout</string>
 </resources>
